@@ -1,0 +1,99 @@
+admin-level, infrequent operation So the Academic module is mostly setup & configuration — not daily operations.
+
+If you just seed the data manually once and never have code to manage it, you will face big problems later:
+
+No way to safely change the current year
+No validation when enrolling students
+No control over term status (teachers can submit marks after term is closed)
+Hard to maintain when the school grows
+
+1. types/
+Purpose: Only data shapes (TypeScript interfaces and types).
+What goes here: DTOs (Data Transfer Objects), Request/Response types, simple entity shapes.
+Example:
+TypeScript// types/grading.types.ts
+export interface SubmitBulkMarksDto {
+  assignment_id: string;
+  component_id: string;
+  marks: Array<{ enrollment_id: string; raw_score: number; status: string }>;
+}
+
+export interface GradingSheetData {
+  header: ...;
+  roster: ...;
+  values: ...;
+}
+Rule: No logic, no database code, no business rules. Just "what the data looks like".
+
+2. validation/
+Purpose: Input validation using Zod (what the user sends from frontend).
+What goes here: Zod schemas that check required fields, data types, max values, etc.
+Example:
+TypeScript// validation/grading.schema.ts
+export const submitBulkMarksSchema = z.object({
+  assignment_id: z.string().uuid(),
+  component_id: z.string().uuid(),
+  marks: z.array(z.object({
+    enrollment_id: z.string().uuid(),
+    raw_score: z.number().min(0),
+    status: z.enum(['present', 'absent', ...])
+  }))
+});
+
+
+
+3. rules/ (the thin layer we added)
+Purpose: Business rules & invariants (the real "what should happen" logic).
+What goes here: Pure functions that return true/false or throw errors based on business policy.
+Example:
+TypeScript// rules/academic.rules.ts
+export const AcademicRules = {
+  mustBeCurrentYear(year: AcademicYear) {
+    if (!year.is_current) throw new Error("Only current academic year is allowed");
+  },
+
+  termMustBeOpenOrGrading(term: Term) {
+    if (term.status === 'closed' || term.status === 'upcoming') {
+      throw new Error("Cannot perform action - term is not open for grading");
+    }
+  },
+
+  studentCannotBeEnrolledTwiceInSameYear(...)
+   { ... }
+};
+
+
+
+
+service/
+Purpose: The orchestrator / use case. This is the heart of the module.
+What goes here:
+
+Call validation
+Call rules
+Call repository
+Coordinate multiple steps
+Handle transactions
+Return clean response to the action
+
+async submitBulkMarks(dto: SubmitBulkMarksDto) {
+  // 1. Validate input
+  validationSchema.parse(dto);
+
+  // 2. Check business rules
+  const assignment = await repository.getAssignment(dto.assignment_id);
+  AcademicRules.termMustBeOpen(assignment.term);
+  GradingRules.teacherMustOwnAssignment(assignment, currentUser);
+
+  // 3. Do the work (call repository)
+  return await repository.submitBulkMarks(dto);
+}
+
+Admin creates multiple academic years in advance (e.g. 2024/2025, 2025/2026, 2026/2027).
+At the beginning of the new school year (usually in September), the admin manually decides which year becomes the "current" one.
+Only one academic year can be current at any time.
+
+This is why we need a separate operation:
+
+createAcademicYear() → just creates the record (can be done anytime).
+setCurrentAcademicYear(yearId) → explicitly makes one year the active/current one (and should

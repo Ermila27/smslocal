@@ -1,0 +1,60 @@
+. Unified Error System Integration:
+- staff.rules.ts - Replaced StaffRuleError with AppError using createError.forbidden(), createError.validation(), etc.
+- staff.types.ts - CreateStaffResponse.error now uses AppErrorResult type
+- staff.service.ts - Uses AppError for typed errors and proper DI
+2. Service Layer Fix:
+- Fixed constructor injection pattern (was using setRepository())
+- Proper error handling with handleError()
+- Stronger password generation (ensures mixed case, numbers, symbols)
+3. Repository Fixes:
+- Fixed type imports
+- Removed non-existent phone column (not in DB schema)
+- Proper StaffInsert and StaffUpdate type usage
+4. New Files Created:
+- modules/staff/actions/staff.actions.ts - Server actions with typed returns
+- app/(protected)/admin/staff/page.tsx - Full UI with:
+  - Staff list with role badges
+  - Create staff modal with Ethiopian naming
+  - Stats dashboard (active count by role)
+  - Temporary password display modal (shown ONCE)
+  - Deactivate staff functionality
+Flow
+Admin clicks "Add Staff" 
+  → Fills form (first, father, grandfather names, role)
+  → System auto-generates: username (john.doe) + password (xK9mP#nQ2$vL8r)
+  → Creates Supabase Auth user
+  → Inserts staff record
+  → Shows credentials modal (ONLY TIME shown)
+  → Admin prints/gives credentials to staff
+  → Staff logs in, must change password
+Files Modified
+File	Change
+modules/staff/rules/staff.rules.ts	Use AppError
+modules/staff/types/staff.types.ts	Typed AppErrorResult
+modules/staff/service/staff.service.ts	Proper DI, typed errors
+modules/staff/validation/staff.schema.ts	Fixed Zod enum
+modules/staff/repository/staff.repository.interface.ts	Clean interface
+infrastructure/repositories/staff.repository.ts	Proper types
+modules/staff/actions/staff.actions.ts	New - Server actions
+app/(protected)/admin/staff/page.tsx	New - UI
+
+
+In your system, assignment defines:
+
+WHO teaches → staff_id
+WHAT → grade_subject_id
+WHERE → section_id
+WHEN → term_id
+
+
+Everything depends on it:
+
+Marks → linked to assignment_id
+Teacher dashboard → loads assignments
+Student grades → filtered by assignment
+Permissions → “can this teacher enter marks?”
+
+If assignment is wrong:
+→ marks go to wrong teacher
+→ reports break
+→ auditing becomes impossible
