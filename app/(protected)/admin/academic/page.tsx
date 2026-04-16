@@ -1,15 +1,11 @@
-'use client';
-
-import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   getAllAcademicYearsAction,
   getGradesWithStatsAction,
   getAllSubjectsAction,
-  getGradeSubjectAssignmentsAction,
+  getCurrentAcademicSetupAction,
 } from '@/modules/academic/actions/academic.actions';
 import { getAllAssessmentSchemesAction } from '@/modules/academic/actions/assessment.actions';
-import { Button } from '@/shared/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/components/ui/card';
 import {
   Calendar,
@@ -19,25 +15,12 @@ import {
   BookMarked,
   GraduationCap,
   ArrowRight,
-  Loader2,
-  RefreshCw,
   Settings,
   Building2,
   ListChecks,
   BarChart3,
   ClipboardList,
 } from 'lucide-react';
-
-interface DashboardStats {
-  academicYears: number;
-  currentYear: string | null;
-  terms: number;
-  grades: number;
-  sections: number;
-  subjects: number;
-  gradeSubjectLinks: number;
-  assessmentSchemes: number;
-}
 
 const SECTION_GROUPS = [
   {
@@ -85,61 +68,48 @@ const SECTION_GROUPS = [
   },
 ];
 
-export default function AcademicDashboardPage() {
-  const [stats, setStats] = useState<DashboardStats>({
-    academicYears: 0,
-    currentYear: null,
-    terms: 0,
-    grades: 0,
-    sections: 0,
-    subjects: 0,
-    gradeSubjectLinks: 0,
-    assessmentSchemes: 0,
-  });
-  const [loading, setLoading] = useState(true);
+interface DashboardStats {
+  academicYears: number;
+  currentYear: string | null;
+  terms: number;
+  grades: number;
+  sections: number;
+  subjects: number;
+  assessmentSchemes: number;
+}
 
-  const loadStats = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [yearsRes, gradesRes, subjectsRes, schemesRes] = await Promise.all([
-        getAllAcademicYearsAction(),
-        getGradesWithStatsAction(),
-        getAllSubjectsAction(),
-        getAllAssessmentSchemesAction(),
-      ]);
+async function getDashboardStats(): Promise<DashboardStats> {
+  const [yearsRes, gradesRes, subjectsRes, schemesRes, setupRes] = await Promise.all([
+    getAllAcademicYearsAction(),
+    getGradesWithStatsAction(),
+    getAllSubjectsAction(),
+    getAllAssessmentSchemesAction(),
+    getCurrentAcademicSetupAction(),
+  ]);
 
-      const years = yearsRes.data as import('@/modules/academic/types/academic.types').AcademicYear[] | undefined;
-      const grades = gradesRes.data as import('@/modules/academic/types/academic.types').GradeWithStats[] | undefined;
-      const subjects = subjectsRes.data as import('@/modules/academic/types/academic.types').Subject[] | undefined;
-      const schemes = schemesRes.data as { id: string; name: string }[] | undefined;
+  const years: Array<{ id: string; label: string; is_current: boolean }> = yearsRes.success ? (yearsRes.data as Array<{ id: string; label: string; is_current: boolean }>) : [];
+  const grades: Array<{ id: string; sections_count: number }> = gradesRes.success ? (gradesRes.data as Array<{ id: string; sections_count: number }>) : [];
+  const subjects: Array<{ id: string }> = subjectsRes.success ? (subjectsRes.data as Array<{ id: string }>) : [];
+  const schemes: Array<{ id: string }> = schemesRes.success ? (schemesRes.data as Array<{ id: string }>) : [];
+  const setupData = setupRes.success ? setupRes.data : null;
+  const terms: Array<{ id: string }> = (setupData as { terms?: Array<{ id: string }> })?.terms || [];
 
-      const currentYear = years?.find((y) => y.is_current === true);
-      const totalTerms = 0;
-      const totalSections = grades?.reduce((acc, g) => acc + (g.sections_count || 0), 0) || 0;
+  const currentYear = years.find((y) => y.is_current === true);
+  const totalSections = grades.reduce((acc, g) => acc + (g.sections_count || 0), 0);
 
-      let gradeSubjectLinks = 0;
-      if (grades && grades.length > 0) {
-        const assignmentsRes = await getGradeSubjectAssignmentsAction(grades[0].id);
-        gradeSubjectLinks = (assignmentsRes.data as unknown[])?.length || 0;
-      }
+  return {
+    academicYears: years.length,
+    currentYear: currentYear?.label || null,
+    terms: terms.length,
+    grades: grades.length,
+    sections: totalSections,
+    subjects: subjects.length,
+    assessmentSchemes: schemes.length,
+  };
+}
 
-      setStats({
-        academicYears: years?.length || 0,
-        currentYear: currentYear?.label || null,
-        terms: totalTerms,
-        grades: grades?.length || 0,
-        sections: totalSections,
-        subjects: subjects?.length || 0,
-        gradeSubjectLinks,
-        assessmentSchemes: schemes?.length || 0,
-      });
-    } catch (error) {
-      console.error('Failed to load stats:', error);
-    }
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { loadStats(); }, [loadStats]);
+export default async function AcademicDashboardPage() {
+  const stats = await getDashboardStats();
 
   const statCards = [
     { label: 'Academic Years', value: stats.academicYears, icon: Calendar, color: 'text-indigo-600' },
@@ -161,10 +131,12 @@ export default function AcademicDashboardPage() {
           <span>/</span>
           <span className="text-slate-900 font-semibold">Academic</span>
         </div>
-        <Button variant="outline" size="sm" onClick={loadStats} disabled={loading} className="h-8 text-xs">
-          <RefreshCw className={`mr-2 h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+        <Link 
+          href="/admin/academic"
+          className="inline-flex items-center justify-center h-8 px-3 text-xs font-medium rounded-md border border-slate-300 bg-white hover:bg-slate-50 transition-colors"
+        >
           Refresh
-        </Button>
+        </Link>
       </div>
 
       <div className="flex-1 p-6 space-y-6">
@@ -185,7 +157,7 @@ export default function AcademicDashboardPage() {
                   <div>
                     <p className="text-xs font-medium text-slate-500">{stat.label}</p>
                     <p className={`font-bold mt-1 ${stat.small ? 'text-sm' : 'text-2xl'} ${stat.color}`}>
-                      {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : stat.value}
+                      {stat.value}
                     </p>
                   </div>
                   <stat.icon className={`h-8 w-8 ${stat.color} opacity-20`} />
@@ -213,9 +185,9 @@ export default function AcademicDashboardPage() {
                       </div>
                     </div>
                     <Link href={group.href}>
-                      <Button variant="ghost" size="sm" className="h-8 text-xs">
+                      <button className="inline-flex items-center justify-center h-8 px-3 text-xs font-medium rounded-md hover:bg-slate-100 transition-colors">
                         View All <ArrowRight className="ml-1 h-3 w-3" />
-                      </Button>
+                      </button>
                     </Link>
                   </div>
                 </CardHeader>

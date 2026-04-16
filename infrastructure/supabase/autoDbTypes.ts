@@ -103,6 +103,7 @@ export type Database = {
       assignments: {
         Row: {
           created_at: string | null
+          created_by: string | null
           grade_subject_id: string
           id: string
           is_active: boolean | null
@@ -113,6 +114,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string | null
+          created_by?: string | null
           grade_subject_id: string
           id?: string
           is_active?: boolean | null
@@ -123,6 +125,7 @@ export type Database = {
         }
         Update: {
           created_at?: string | null
+          created_by?: string | null
           grade_subject_id?: string
           id?: string
           is_active?: boolean | null
@@ -328,6 +331,30 @@ export type Database = {
         }
         Relationships: []
       }
+      guardians: {
+        Row: {
+          created_at: string | null
+          full_name: string
+          id: string
+          phone: string | null
+          relation: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          full_name: string
+          id?: string
+          phone?: string | null
+          relation?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          full_name?: string
+          id?: string
+          phone?: string | null
+          relation?: string | null
+        }
+        Relationships: []
+      }
       id_counters: {
         Row: {
           staff_seq: number | null
@@ -499,6 +526,42 @@ export type Database = {
         }
         Relationships: []
       }
+      student_guardians: {
+        Row: {
+          guardian_id: string
+          id: string
+          is_primary: boolean | null
+          student_id: string
+        }
+        Insert: {
+          guardian_id: string
+          id?: string
+          is_primary?: boolean | null
+          student_id: string
+        }
+        Update: {
+          guardian_id?: string
+          id?: string
+          is_primary?: boolean | null
+          student_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_guardians_guardian_id_fkey"
+            columns: ["guardian_id"]
+            isOneToOne: false
+            referencedRelation: "guardians"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_guardians_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       students: {
         Row: {
           address: string | null
@@ -523,7 +586,7 @@ export type Database = {
           created_at?: string | null
           date_of_birth?: string | null
           deleted_at?: string | null
-          father_name: string
+          father_name?: string
           first_name: string
           gender?: string | null
           grand_father_name?: string | null

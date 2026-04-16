@@ -1,8 +1,8 @@
-// app/(protected)/admin/academic/setup/terms/page.tsx
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   getAllAcademicYearsAction,
@@ -11,6 +11,7 @@ import {
   updateTermStatusAction,
 } from '@/modules/academic/actions/academic.actions';
 import type { AcademicYear, Term } from '@/modules/academic/types/academic.types';
+import { queryKeys } from '@/shared/lib/query-keys';
 import { Button } from '@/shared/components/ui/button';
 import { Dialog } from '@/shared/components/ui/dialog';
 import {
@@ -26,6 +27,15 @@ import {
   Lock,
   ArrowRight,
 } from 'lucide-react';
+
+function Clock({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <polyline points="12 6 12 12 16 14" />
+    </svg>
+  );
+}
 
 const STATUS_CONFIG: Record<Term['status'], { label: string; color: string; bg: string; icon: React.ReactNode }> = {
   upcoming: { 
@@ -61,137 +71,85 @@ const TRANSITIONS: Record<Term['status'], Array<{ next: Term['status']; label: s
   closed: [],
 };
 
-function Clock({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="10" />
-      <polyline points="12 6 12 12 16 14" />
-    </svg>
-  );
-}
-
 export default function TermsPage() {
-  const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
-  const [terms, setTerms] = useState<Term[]>([]);
-  const [loadingYears, setLoadingYears] = useState(true);
-  const [loadingTerms, setLoadingTerms] = useState(false);
-  const [submitting, setSubmitting] = useState<string | null>(null);
-
+  const queryClient = useQueryClient();
+  const [selectedYearId, setSelectedYearId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [selectedYear, setSelectedYear] = useState<AcademicYear | null>(null);
   const [termNumber, setTermNumber] = useState<1 | 2 | 3>(1);
-  const [creating, setCreating] = useState(false);
 
-  const loadAcademicYears = useCallback(async () => {
-    setLoadingYears(true);
-    try {
-      const result = await getAllAcademicYearsAction();
+  const { data: academicYearsResponse, isLoading: loadingYears } = useQuery({
+    queryKey: queryKeys.academic.years,
+    queryFn: getAllAcademicYearsAction,
+    select: (result) => {
       if (result.success && result.data) {
-        const years = result.data as AcademicYear[];
-        setAcademicYears(years);
-        if (years.length > 0) {
-          const current = years.find((y) => y.is_current === true);
-          setSelectedYear(current || years[0]);
-        }
-      } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to load academic years');
+        return result.data as AcademicYear[];
       }
-    } catch {
-      toast.error('Failed to load academic years');
-    }
-    setLoadingYears(false);
-  }, []);
+      return [];
+    },
+  });
 
-  const loadTerms = useCallback(async (yearId: string) => {
-    setLoadingTerms(true);
-    try {
-      const result = await getTermsByAcademicYearAction(yearId);
+  const academicYears = academicYearsResponse || [];
+  const selectedYear = useMemo(() => 
+    academicYears.find((y) => y.id === selectedYearId) || null,
+    [academicYears, selectedYearId]
+  );
+
+  const defaultYearId = useMemo(() => {
+    if (academicYears.length > 0 && !selectedYearId) {
+      const current = academicYears.find((y) => y.is_current === true);
+      return current?.id || academicYears[0].id;
+    }
+    return selectedYearId;
+  }, [academicYears, selectedYearId]);
+
+  const { data: terms = [], isLoading: loadingTerms, refetch: refetchTerms } = useQuery({
+    queryKey: queryKeys.academic.terms(defaultYearId || ''),
+    queryFn: () => getTermsByAcademicYearAction(defaultYearId!),
+    enabled: !!defaultYearId,
+    select: (result) => {
       if (result.success && result.data) {
-        const terms = result.data as Term[];
-        setTerms(terms);
-        const nextTerm = Math.min(terms.length + 1, 3) as 1 | 2 | 3;
-        setTermNumber(nextTerm);
-      } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to load terms');
+        return result.data as Term[];
       }
-    } catch {
-      toast.error('Failed to load terms');
-    }
-    setLoadingTerms(false);
-  }, []);
+      return [];
+    },
+  });
 
-  useEffect(() => { 
-    loadAcademicYears(); 
-  }, [loadAcademicYears]);
+  const nextTermNumber = useMemo(() => {
+    if (terms.length === 0) return 1;
+    return Math.min(terms.length + 1, 3) as 1 | 2 | 3;
+  }, [terms]);
 
-  useEffect(() => {
-    if (selectedYear) {
-      loadTerms(selectedYear.id);
-    } else {
-      setTerms([]);
-    }
-  }, [selectedYear, loadTerms]);
-
-  const handleStatusChange = async (term: Term, newStatus: Term['status']) => {
-    setSubmitting(term.id);
-    
-    try {
-      const result = await updateTermStatusAction({
-        term_id: term.id,
-        status: newStatus,
-      });
-
-      if (result.success) {
-        toast.success(result.message || `Term status changed to '${newStatus}'`);
-        if (selectedYear) {
-          loadTerms(selectedYear.id);
-        }
-      } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to update term status');
-      }
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'An unexpected error occurred';
-      toast.error(errorMessage);
-    }
-    
-    setSubmitting(null);
-  };
-
-  const handleCreate = async () => {
-    if (!selectedYear) return;
-
-    setCreating(true);
-    try {
-      const result = await createTermAction({
-        academic_year_id: selectedYear.id,
-        term_number: termNumber,
-      });
-
+  const createMutation = useMutation({
+    mutationFn: createTermAction,
+    onSuccess: (result) => {
       if (result.success) {
         toast.success(result.message || 'Term created');
         setShowCreateModal(false);
-        loadTerms(selectedYear.id);
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.terms(selectedYearId || '') });
       } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to create term');
+        toast.error(result.error?.message || 'Failed to create term');
       }
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'An unexpected error occurred';
-      toast.error(errorMessage);
-    }
-    setCreating(false);
-  };
+    },
+    onError: () => toast.error('An unexpected error occurred'),
+  });
 
-  const handleYearChange = (yearId: string) => {
-    const year = academicYears.find(y => y.id === yearId);
-    setSelectedYear(year || null);
-  };
+  const statusMutation = useMutation({
+    mutationFn: ({ termId, status }: { termId: string; status: Term['status'] }) =>
+      updateTermStatusAction({ term_id: termId, status }),
+    onSuccess: (result) => {
+      if (result.success) {
+        toast.success(result.message || 'Status updated');
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.terms(selectedYearId || '') });
+      } else {
+        toast.error(result.error?.message || 'Failed to update status');
+      }
+    },
+    onError: () => toast.error('An unexpected error occurred'),
+  });
 
-  const activeTerms = terms.filter(t => t.status === 'active').length;
-  const gradingTerms = terms.filter(t => t.status === 'grading').length;
+  const activeTerms = terms.filter((t) => t.status === 'active').length;
+  const gradingTerms = terms.filter((t) => t.status === 'grading').length;
+  const isLoading = loadingYears || loadingTerms;
 
   return (
     <div className="flex flex-col h-full bg-slate-50 min-h-screen font-sans text-slate-900">
@@ -208,8 +166,17 @@ export default function TermsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={loadAcademicYears} disabled={loadingYears} className="h-8 text-xs">
-            <RefreshCw className={`mr-2 h-3 w-3 ${loadingYears || loadingTerms ? 'animate-spin' : ''}`} />
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => {
+              queryClient.invalidateQueries({ queryKey: queryKeys.academic.years });
+              refetchTerms();
+            }} 
+            disabled={isLoading} 
+            className="h-8 text-xs"
+          >
+            <RefreshCw className={`mr-2 h-3 w-3 ${isLoading ? 'animate-spin' : ''}`} />
             Sync
           </Button>
         </div>
@@ -229,12 +196,12 @@ export default function TermsPage() {
                   <div className="h-10 bg-slate-100 rounded animate-pulse" />
                 ) : (
                   <select
-                    value={selectedYear?.id || ''}
-                    onChange={(e) => handleYearChange(e.target.value)}
+                    value={selectedYearId || ''}
+                    onChange={(e) => setSelectedYearId(e.target.value || null)}
                     className="w-full px-3 py-2 border rounded-lg bg-white text-sm"
                   >
                     <option value="">Select Year</option>
-                    {academicYears.map(year => (
+                    {academicYears.map((year) => (
                       <option key={year.id} value={year.id}>
                         {year.label} {year.is_current ? '(Current)' : ''}
                       </option>
@@ -243,7 +210,6 @@ export default function TermsPage() {
                 )}
               </div>
               
-              {/* Status Summary */}
               {terms.length > 0 && (
                 <div className="p-3 bg-slate-50 rounded-lg space-y-1">
                   <p className="text-xs font-semibold text-slate-600 uppercase">Year Status</p>
@@ -262,12 +228,15 @@ export default function TermsPage() {
               )}
 
               <Button
-                onClick={() => setShowCreateModal(true)}
-                disabled={!selectedYear || termNumber > 3}
+                onClick={() => {
+                  setTermNumber(nextTermNumber);
+                  setShowCreateModal(true);
+                }}
+                disabled={!selectedYearId || nextTermNumber > 3}
                 className="w-full gap-2 bg-indigo-600 hover:bg-indigo-700"
               >
                 <Plus className="h-4 w-4" />
-                Add Term {termNumber}
+                Add Term {nextTermNumber}
               </Button>
             </div>
           </div>
@@ -311,7 +280,7 @@ export default function TermsPage() {
             </h2>
           </div>
 
-          {!selectedYear ? (
+          {!selectedYearId ? (
             <div className="flex-1 flex flex-col items-center justify-center py-20">
               <Calendar className="h-12 w-12 text-slate-200 mb-3" />
               <p className="text-sm text-slate-400 font-medium">Select an academic year</p>
@@ -319,7 +288,7 @@ export default function TermsPage() {
             </div>
           ) : loadingTerms ? (
             <div className="p-8 space-y-4">
-              {[1, 2, 3].map(i => <div key={i} className="h-16 bg-slate-100 rounded animate-pulse" />)}
+              {[1, 2, 3].map((i) => <div key={i} className="h-16 bg-slate-100 rounded animate-pulse" />)}
             </div>
           ) : terms.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center py-20">
@@ -367,11 +336,11 @@ export default function TermsPage() {
                                 key={transition.next}
                                 size="sm"
                                 variant="outline"
-                                onClick={() => handleStatusChange(term, transition.next)}
-                                disabled={submitting === term.id}
+                                onClick={() => statusMutation.mutate({ termId: term.id, status: transition.next })}
+                                disabled={statusMutation.isPending}
                                 className="h-8 text-xs gap-1"
                               >
-                                {submitting === term.id ? (
+                                {statusMutation.isPending && statusMutation.variables?.termId === term.id ? (
                                   <Loader2 className="h-3 w-3 animate-spin" />
                                 ) : (
                                   transition.icon
@@ -405,13 +374,13 @@ export default function TermsPage() {
               <Calendar className="h-5 w-5 text-indigo-600" />
               Add Term
             </h3>
-            <button onClick={() => setShowCreateModal(false)} className="p-1 rounded hover:bg-slate-100">
+            <button onClick={() => setShowCreateModal(false)} className="p-1 rounded hover:bg-slate-100 cursor-pointer">
               <X className="h-5 w-5" />
             </button>
           </div>
 
           <p className="text-sm text-slate-500">
-            Creating <strong>Term {termNumber}</strong> for <span className="font-semibold text-slate-700">{selectedYear?.label}</span>
+            Creating <strong>Term {termNumber}</strong> for <span className="font-semibold text-slate-700">{selectedYear?.label || 'Selected Year'}</span>
           </p>
 
           <div className="space-y-3">
@@ -431,13 +400,19 @@ export default function TermsPage() {
 
           <div className="flex gap-3 pt-2">
             <Button variant="outline" onClick={() => setShowCreateModal(false)} className="flex-1">Cancel</Button>
-            <Button onClick={handleCreate} disabled={creating} className="flex-1 bg-indigo-600 hover:bg-indigo-700">
-              {creating ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating...</> : 'Create Term'}
+            <Button 
+              onClick={() => createMutation.mutate({
+                academic_year_id: selectedYearId!,
+                term_number: termNumber,
+              })} 
+              disabled={createMutation.isPending} 
+              className="flex-1 bg-indigo-600 hover:bg-indigo-700"
+            >
+              {createMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating...</> : 'Create Term'}
             </Button>
           </div>
         </div>
       </Dialog>
-
     </div>
   );
 }

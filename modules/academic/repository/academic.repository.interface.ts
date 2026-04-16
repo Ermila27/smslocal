@@ -53,6 +53,7 @@ export interface IAcademicRepository {
   createSection(dto: CreateSectionDto): Promise<Section>;
   getSectionsByGrade(gradeId: string): Promise<Section[]>;
   getSectionWithStats(sectionId: string): Promise<SectionWithStats | null>;
+  getSectionById(sectionId: string): Promise<Section | null>;
 
   // ====================== Subjects (Static Structure) ======================
   createSubject(dto: CreateSubjectDto): Promise<Subject>;
@@ -66,8 +67,11 @@ export interface IAcademicRepository {
   // ====================== Grade Subject Assignment (Flexible) ======================
   getSubjectsForGrade(gradeId: string, streamType?: 'natural' | 'social' | null): Promise<SubjectForGrade[]>;
   getGradeSubjectAssignments(gradeId: string): Promise<GradeSubjectAssignment[]>;
+  getGradeSubjectsByGrades(gradeIds: string[]): Promise<Record<string, GradeSubjectAssignment[]>>;
   assignSubjectsToGrade(dto: AssignSubjectsToGradeDto): Promise<GradeSubjectAssignment[]>;
   updateGradeSubject(dto: UpdateGradeSubjectDto): Promise<GradeSubjectAssignment>;
   removeGradeSubject(assignmentId: string): Promise<void>;
   getGradeSubjectWithDetails(gradeId: string): Promise<GradeSubjectWithDetails[]>;
+  getGradeSubjectsWithDetailsByGrades(gradeIds: string[]): Promise<Record<string, GradeSubjectWithDetails[]>>;
+  getGradeSubjectById(gradeSubjectId: string): Promise<GradeSubjectWithDetails | null>;
 }

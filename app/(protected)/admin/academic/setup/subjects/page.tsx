@@ -1,8 +1,8 @@
-// app/(protected)/admin/academic/subjects/page.tsx
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   getAllSubjectsAction,
@@ -13,7 +13,8 @@ import {
   SUBJECT_CATEGORIES, 
   type SubjectCategory,
 } from '@/modules/academic/validation/subject.schema';
-import type { Subject, SubjectWithStats } from '@/modules/academic/types/academic.types';
+import type { Subject } from '@/modules/academic/types/academic.types';
+import { queryKeys } from '@/shared/lib/query-keys';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Card, CardContent } from '@/shared/components/ui/card';
@@ -58,55 +59,36 @@ const CATEGORY_COLORS: Record<SubjectCategory, { bg: string; text: string }> = {
 };
 
 export default function SubjectsPage() {
-  const [subjects, setSubjects] = useState<Subject[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  // Create modal
+  const queryClient = useQueryClient();
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newSubjectName, setNewSubjectName] = useState('');
   const [newSubjectCode, setNewSubjectCode] = useState('');
   const [newSubjectCategory, setNewSubjectCategory] = useState<SubjectCategory>('other');
   const [isCore, setIsCore] = useState(false);
-  const [creating, setCreating] = useState(false);
 
-  const loadSubjects = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await getAllSubjectsAction();
+  const { data: subjects = [], isLoading, refetch } = useQuery({
+    queryKey: queryKeys.academic.subjects,
+    queryFn: getAllSubjectsAction,
+    select: (result) => {
       if (result.success && result.data) {
-        setSubjects(result.data as Subject[]);
-      } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to load subjects');
+        return result.data as Subject[];
       }
-    } catch {
-      toast.error('Failed to load subjects');
-    }
-    setLoading(false);
-  }, []);
+      return [];
+    },
+  });
 
-  useEffect(() => { loadSubjects(); }, [loadSubjects]);
+  const groupedSubjects = useMemo(() => {
+    return subjects.reduce((acc, subject) => {
+      const cat = (subject.category || 'other') as SubjectCategory;
+      if (!acc[cat]) acc[cat] = [];
+      acc[cat].push(subject);
+      return acc;
+    }, {} as Record<SubjectCategory, Subject[]>);
+  }, [subjects]);
 
-  // Group by category
-  const groupedSubjects = subjects.reduce((acc, subject) => {
-    const cat = (subject.category || 'other') as SubjectCategory;
-    if (!acc[cat]) acc[cat] = [];
-    acc[cat].push(subject);
-    return acc;
-  }, {} as Record<SubjectCategory, Subject[]>);
-
-  const handleCreate = async () => {
-    if (!newSubjectName.trim()) return;
-
-    setCreating(true);
-    try {
-      const result = await createSubjectAction({
-        name: newSubjectName.trim(),
-        code: newSubjectCode.trim() || undefined,
-        category: newSubjectCategory,
-        is_core: isCore,
-      });
-
+  const createMutation = useMutation({
+    mutationFn: createSubjectAction,
+    onSuccess: (result) => {
       if (result.success) {
         toast.success(result.message || 'Subject created');
         setShowCreateModal(false);
@@ -114,31 +96,26 @@ export default function SubjectsPage() {
         setNewSubjectCode('');
         setNewSubjectCategory('other');
         setIsCore(false);
-        loadSubjects();
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.subjects });
       } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to create subject');
+        toast.error(result.error?.message || 'Failed to create subject');
       }
-    } catch {
-      toast.error('An unexpected error occurred');
-    }
-    setCreating(false);
-  };
+    },
+    onError: () => toast.error('An unexpected error occurred'),
+  });
 
-  const handleToggle = async (subject: Subject) => {
-    try {
-      const result = await toggleSubjectStatusAction(subject.id);
+  const toggleMutation = useMutation({
+    mutationFn: toggleSubjectStatusAction,
+    onSuccess: (result) => {
       if (result.success) {
         toast.success(result.message || 'Status updated');
-        loadSubjects();
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.subjects });
       } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to update status');
+        toast.error(result.error?.message || 'Failed to update status');
       }
-    } catch {
-      toast.error('An unexpected error occurred');
-    }
-  };
+    },
+    onError: () => toast.error('An unexpected error occurred'),
+  });
 
   return (
     <div className="flex flex-col h-full bg-slate-50 min-h-screen font-sans text-slate-900">
@@ -155,7 +132,7 @@ export default function SubjectsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={loadSubjects} disabled={loading} className="h-8 text-xs">
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isLoading} className="h-8 text-xs">
             Sync
           </Button>
         </div>
@@ -198,9 +175,9 @@ export default function SubjectsPage() {
             <List className="h-4 w-4 text-slate-400" />
           </div>
 
-          {loading ? (
+          {isLoading ? (
             <div className="p-8 space-y-4">
-              {[1, 2, 3].map(i => <div key={i} className="h-12 bg-slate-100 rounded animate-pulse" />)}
+              {[1, 2, 3].map((i) => <div key={i} className="h-12 bg-slate-100 rounded animate-pulse" />)}
             </div>
           ) : subjects.length === 0 ? (
             <div className="flex-1 flex flex-col items-center justify-center py-20">
@@ -251,7 +228,11 @@ export default function SubjectsPage() {
                               </div>
                             </div>
                           </div>
-                          <button onClick={() => handleToggle(subject)} className="p-1.5 rounded hover:bg-slate-100">
+                          <button 
+                            onClick={() => toggleMutation.mutate(subject.id)} 
+                            disabled={toggleMutation.isPending}
+                            className="p-1.5 rounded hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+                          >
                             {subject.is_active ? (
                               <ToggleRight className="h-5 w-5 text-emerald-500" />
                             ) : (
@@ -274,7 +255,7 @@ export default function SubjectsPage() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold text-lg">Add Custom Subject</h3>
-            <button onClick={() => setShowCreateModal(false)} className="p-1 rounded hover:bg-slate-100">
+            <button onClick={() => setShowCreateModal(false)} className="p-1 rounded hover:bg-slate-100 cursor-pointer">
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -332,13 +313,21 @@ export default function SubjectsPage() {
 
           <div className="flex gap-3 pt-2">
             <Button variant="outline" onClick={() => setShowCreateModal(false)} className="flex-1">Cancel</Button>
-            <Button onClick={handleCreate} disabled={!newSubjectName.trim() || creating} className="flex-1">
-              {creating ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating...</> : 'Create Subject'}
+            <Button 
+              onClick={() => createMutation.mutate({
+                name: newSubjectName.trim(),
+                code: newSubjectCode.trim() || undefined,
+                category: newSubjectCategory,
+                is_core: isCore,
+              })} 
+              disabled={!newSubjectName.trim() || createMutation.isPending} 
+              className="flex-1"
+            >
+              {createMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating...</> : 'Create Subject'}
             </Button>
           </div>
         </div>
       </Dialog>
-
     </div>
   );
 }

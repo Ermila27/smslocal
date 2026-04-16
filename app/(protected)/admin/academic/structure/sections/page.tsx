@@ -1,8 +1,8 @@
-// app/(protected)/admin/academic/structure/sections/page.tsx
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   getGradesWithStatsAction,
@@ -10,6 +10,7 @@ import {
   getSectionsByGradeAction,
 } from '@/modules/academic/actions/academic.actions';
 import type { GradeWithStats, SectionWithStats } from '@/modules/academic/types/academic.types';
+import { queryKeys } from '@/shared/lib/query-keys';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Card, CardContent } from '@/shared/components/ui/card';
@@ -26,83 +27,67 @@ import {
 } from 'lucide-react';
 
 export default function SectionsPage() {
-  const [grades, setGrades] = useState<GradeWithStats[]>([]);
-  const [sections, setSections] = useState<Record<string, SectionWithStats[]>>({});
-  const [loading, setLoading] = useState(true);
-
+  const queryClient = useQueryClient();
+  const [selectedGradeId, setSelectedGradeId] = useState<string | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [selectedGrade, setSelectedGrade] = useState<GradeWithStats | null>(null);
   const [sectionName, setSectionName] = useState('');
-  const [creating, setCreating] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await getGradesWithStatsAction();
+  const { data: grades = [], isLoading: loadingGrades, refetch: refetchGrades } = useQuery({
+    queryKey: queryKeys.academic.grades,
+    queryFn: getGradesWithStatsAction,
+    select: (result) => {
       if (result.success && result.data) {
-        const grades = result.data as GradeWithStats[];
-        setGrades(grades);
-        if (grades.length > 0) {
-          setSelectedGrade(grades[0]);
-        }
-      } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to load data');
+        return result.data as GradeWithStats[];
       }
-    } catch {
-      toast.error('Failed to load data');
-    }
-    setLoading(false);
-  }, []);
+      return [];
+    },
+  });
 
-  const loadSectionsForGrade = useCallback(async (gradeId: string) => {
-    try {
-      const result = await getSectionsByGradeAction(gradeId);
+  const defaultGradeId = useMemo(() => {
+    if (grades.length > 0 && !selectedGradeId) {
+      return grades[0].id;
+    }
+    return selectedGradeId;
+  }, [grades, selectedGradeId]);
+
+  const { data: sectionsData = [], isLoading: loadingSections, refetch: refetchSections } = useQuery({
+    queryKey: queryKeys.academic.sections(selectedGradeId || ''),
+    queryFn: () => getSectionsByGradeAction(selectedGradeId!),
+    enabled: !!selectedGradeId,
+    select: (result) => {
       if (result.success && result.data) {
-        setSections(prev => ({ ...prev, [gradeId]: result.data as SectionWithStats[] }));
+        return result.data as SectionWithStats[];
       }
-    } catch {
-      console.error('Failed to load sections');
-    }
-  }, []);
+      return [];
+    },
+  });
 
-  useEffect(() => { loadData(); }, [loadData]);
-
-  useEffect(() => {
-    if (selectedGrade) {
-      loadSectionsForGrade(selectedGrade.id);
-    }
-  }, [selectedGrade, loadSectionsForGrade]);
-
-  const handleCreate = async () => {
-    if (!selectedGrade || !sectionName.trim()) return;
-
-    setCreating(true);
-    try {
-      const result = await createSectionAction({
-        grade_id: selectedGrade.id,
-        label: sectionName.trim(),
-      });
-
+  const createMutation = useMutation({
+    mutationFn: createSectionAction,
+    onSuccess: (result) => {
       if (result.success) {
         toast.success(result.message || 'Section created');
         setShowCreateModal(false);
         setSectionName('');
-        loadSectionsForGrade(selectedGrade.id);
-        loadData();
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.sections(selectedGradeId || '') });
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.grades });
       } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to create section');
+        toast.error(result.error?.message || 'Failed to create section');
       }
-    } catch {
-      toast.error('An unexpected error occurred');
-    }
-    setCreating(false);
+    },
+    onError: () => toast.error('An unexpected error occurred'),
+  });
+
+  const handleCreate = () => {
+    if (!selectedGradeId || !sectionName.trim()) return;
+    createMutation.mutate({ grade_id: selectedGradeId, label: sectionName.trim() });
   };
+
+  const selectedGrade = grades.find((g) => g.id === selectedGradeId);
+  const isLoading = loadingGrades || loadingSections;
 
   return (
     <div className="flex flex-col h-full bg-slate-50 min-h-screen font-sans text-slate-900">
-      {/* Top Bar */}
       <div className="bg-white border-b px-6 py-3 flex items-center justify-between sticky top-0 z-10">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 text-slate-500 text-sm">
@@ -115,15 +100,23 @@ export default function SectionsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={loadData} disabled={loading} className="h-8 text-xs">
-            <RefreshCw className={`mr-2 h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => {
+              refetchGrades();
+              refetchSections();
+            }} 
+            disabled={isLoading} 
+            className="h-8 text-xs"
+          >
+            <RefreshCw className={`mr-2 h-3 w-3 ${isLoading ? 'animate-spin' : ''}`} />
             Sync
           </Button>
         </div>
       </div>
 
       <div className="flex-1 p-6 grid grid-cols-12 gap-6">
-        {/* Sidebar */}
         <div className="col-span-12 lg:col-span-4 space-y-4">
           <div className="bg-white border rounded-md shadow-sm">
             <div className="px-4 py-3 border-b bg-slate-50/50">
@@ -133,14 +126,12 @@ export default function SectionsPage() {
               <div>
                 <label className="text-xs font-semibold text-slate-600 block mb-1">Select Grade</label>
                 <select
-                  value={selectedGrade?.id || ''}
-                  onChange={(e) => {
-                    const grade = grades.find(g => g.id === e.target.value);
-                    setSelectedGrade(grade || null);
-                  }}
+                  value={selectedGradeId || ''}
+                  onChange={(e) => setSelectedGradeId(e.target.value || null)}
                   className="w-full px-3 py-2 border rounded-lg bg-white text-sm"
                 >
-                  {grades.map(grade => (
+                  <option value="">Select Grade</option>
+                  {grades.map((grade) => (
                     <option key={grade.id} value={grade.id}>
                       {grade.level_name}
                     </option>
@@ -148,15 +139,9 @@ export default function SectionsPage() {
                 </select>
               </div>
               <Button
-                onClick={() => {
-                  if (!selectedGrade) {
-                    toast.error('Select a grade first');
-                    return;
-                  }
-                  setShowCreateModal(true);
-                }}
+                onClick={() => setShowCreateModal(true)}
                 className="w-full gap-2 bg-indigo-600 hover:bg-indigo-700"
-                disabled={!selectedGrade}
+                disabled={!selectedGradeId}
               >
                 <Plus className="h-4 w-4" />
                 Add Section
@@ -174,12 +159,11 @@ export default function SectionsPage() {
           </div>
         </div>
 
-        {/* Main Content */}
         <div className="col-span-12 lg:col-span-8 space-y-4">
-          {loading ? (
+          {isLoading ? (
             <div className="bg-white border rounded-md p-8">
               <div className="space-y-4">
-                {[1, 2, 3].map(i => <div key={i} className="h-12 bg-slate-100 rounded animate-pulse" />)}
+                {[1, 2, 3].map((i) => <div key={i} className="h-12 bg-slate-100 rounded animate-pulse" />)}
               </div>
             </div>
           ) : grades.length === 0 ? (
@@ -191,34 +175,37 @@ export default function SectionsPage() {
               </CardContent>
             </Card>
           ) : (
-            grades.map(grade => {
-              const gradeSections = sections[grade.id] || [];
+            grades.map((grade) => {
+              const isSelected = grade.id === selectedGradeId;
               return (
                 <div key={grade.id} className="bg-white border rounded-md shadow-sm overflow-hidden">
                   <div className="px-4 py-3 border-b bg-slate-50/50 flex justify-between items-center">
                     <div className="flex items-center gap-2">
                       <h2 className="text-sm font-bold text-slate-700">{grade.level_name}</h2>
-                      <span className="text-xs text-slate-400">({gradeSections.length} sections)</span>
+                      <span className="text-xs text-slate-400">
+                        {isSelected ? `(${sectionsData.length} sections)` : '(Select to view)'}
+                      </span>
                     </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setSelectedGrade(grade);
-                        setShowCreateModal(true);
-                      }}
-                      className="h-7 text-xs"
-                    >
-                      <Plus className="h-3 w-3 mr-1" />
-                      Add
-                    </Button>
+                    {isSelected && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setShowCreateModal(true)}
+                        className="h-7 text-xs"
+                      >
+                        <Plus className="h-3 w-3 mr-1" />
+                        Add
+                      </Button>
+                    )}
                   </div>
                   <div className="p-4">
-                    {gradeSections.length === 0 ? (
+                    {!isSelected ? (
+                      <p className="text-sm text-slate-400 text-center py-4">Select this grade to view sections</p>
+                    ) : sectionsData.length === 0 ? (
                       <p className="text-sm text-slate-400 text-center py-4">No sections created</p>
                     ) : (
                       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                        {gradeSections.map(section => (
+                        {sectionsData.map((section) => (
                           <div key={section.id} className="p-3 bg-slate-50 rounded-lg border hover:border-slate-300 transition-colors">
                             <div className="flex items-center gap-2">
                               <div className="w-8 h-8 bg-indigo-100 rounded-lg flex items-center justify-center">
@@ -244,7 +231,6 @@ export default function SectionsPage() {
         </div>
       </div>
 
-      {/* Create Modal */}
       <Dialog open={showCreateModal} onClose={() => setShowCreateModal(false)} title="" className="max-w-md">
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -252,7 +238,7 @@ export default function SectionsPage() {
               <Grid3X3 className="h-5 w-5 text-indigo-600" />
               Add Section
             </h3>
-            <button onClick={() => setShowCreateModal(false)} className="p-1 rounded hover:bg-slate-100">
+            <button onClick={() => setShowCreateModal(false)} className="p-1 rounded hover:bg-slate-100 cursor-pointer">
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -275,13 +261,16 @@ export default function SectionsPage() {
 
           <div className="flex gap-3 pt-2">
             <Button variant="outline" onClick={() => setShowCreateModal(false)} className="flex-1">Cancel</Button>
-            <Button onClick={handleCreate} disabled={!sectionName.trim() || creating} className="flex-1 bg-indigo-600 hover:bg-indigo-700">
-              {creating ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating...</> : 'Create Section'}
+            <Button 
+              onClick={handleCreate} 
+              disabled={!sectionName.trim() || createMutation.isPending} 
+              className="flex-1 bg-indigo-600 hover:bg-indigo-700"
+            >
+              {createMutation.isPending ? <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating...</> : 'Create Section'}
             </Button>
           </div>
         </div>
       </Dialog>
-
     </div>
   );
 }

@@ -1,0 +1,79 @@
+
+3. Practical Example: How it works in the systemImagine an Admin setting up Grade 9 at a school in Addis Ababa:GradeSubjectSchemeIs
+ Optional?Grade 9MathematicsStandard 100%NoGrade 9MusicPass/FailYesWhen a student looks at their report card:The system looks at their Grade.It queries this table to find
+  all subjects for that Grade.It pulls the correct assessment_scheme for each subject.It calculates the grades based on the specific rules defined in that scheme.4. Why RESTRICT?You used ON DELETE RESTRICT for all references.
+   This is exactly correct. If you try to delete "Mathematics" from your subjects list while it is still linked to
+ "Grade 9" in this table, the database will block it. This prevents "Orphaned Grades"—you can't delete a subject 
+ if there is still a curriculum rule saying students must take it!My Assessment:This is a high-quality, normalized design. It separates What is being taught (Subjects) from Where (Grades) and How it is measured (Assessment Schemes). This is exactly how professional systems like Odoo or PowerSchool handle their core academic logic.
+ Is this intended to be the central point where your "Grade Reports" (Report Cards) query their data from?
+What “Create Assignment” REALLY Means
+
+When admin creates an assignment:
+
+“This teacher is responsible for teaching this subject to this section in this term”
+
+Not just linking — you are defining responsibility + authority
+
+🔗 How It Maps to Your Schema
+
+Your table:
+
+assignments (
+  staff_id,
+  grade_subject_id,
+  section_id,
+  term_id
+)
+
+Each column represents a dependency:
+
+1. staff_id → WHO teaches
+must exist in staff
+must be:
+role = teacher
+is_active = true
+
+🔴 If you skip this:
+→ admin/registrar could be assigned → invalid system state
+
+2. grade_subject_id → WHAT is taught
+
+From:
+
+grade_subject_schemes (grade_id, subject_id, scheme_id)
+
+This defines:
+
+subject belongs to a grade
+grading scheme attached
+
+🔴 Critical:
+You are NOT assigning “Math”
+
+You are assigning:
+
+“Math for Grade 9 under specific assessment scheme”
+
+3. section_id → WHERE
+
+From:
+
+sections (grade_id)
+
+Each section belongs to a grade.
+
+assigenmt table
+This table is the "Operational Core" of your school system. While grade_subject_schemes defines the curriculum (what should be taught), the assignments table defines the reality of the school (who is actually teaching what, to whom, and when).
+
+In a professional system, this is often called the "Teacher Schedule" or "Course Load" table.
+
+1. What does this table actually do?
+It creates the specific link between a teacher and a classroom environment for a specific period of time.
+
+staff_id: The human being (the teacher).
+
+grade_subject_id: The academic blueprint (the Subject + Grade + Grading Scheme).
+
+section_id: The specific class (e.g., "Grade 9, Section A").
+
+term_id: The timeframe (e.g., "1st Semester 2026").

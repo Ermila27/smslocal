@@ -265,3 +265,100 @@ ok i update the route based on this /admin/academic
     3. Generate username (or accept input)
     4. Create auth user (Supabase)
     5. Insert into staff table
+
+
+
+    Fixed N+1 Query in Assignments Page ✅
+Before: Made 1 API call per section (50 sections = 50 API calls)
+sections.map(async (section) => {
+  const result = await getAssignmentsBySectionAndTermAction(section.id, termId);
+})
+After: Single batch API call with JOINs
+const sectionIds = sections.map(s => s.id);
+const result = await getAssignmentsBySectionsAndTermAction(sectionIds, termId);
+Files changed:
+- modules/assignments/repository/assignment.repository.interface.ts - Added getBySectionsAndTermWithJoins
+- infrastructure/supabase/repositories/assignment.repository.ts - Implemented batch query with JOINs
+- modules/assignments/service/assignment.service.ts - Added batch method
+- modules/assignments/actions/assignment.actions.ts - Added batch action
+- app/(protected)/admin/assignments/page.tsx - Uses single batch call
+2. Added Pagination to Staff List ✅
+Before: Loaded ALL staff at once
+After: 20 staff per page with search and pagination controls
+Files changed:
+- modules/staff/repository/staff.repository.interface.ts - Added getPaginated and PaginatedResult
+- infrastructure/supabase/repositories/staff.repository.ts - Implemented paginated query
+- modules/staff/service/staff.service.ts - Added getPaginated
+- modules/staff/actions/staff.actions.ts - Added getStaffPaginatedAction
+- app/(protected)/admin/staff/page.tsx - UI with search, pagination controls
+ Assignments Page ✅
+Feature	Status	Notes
+Batch API calls	✅	Single call per filter change
+JOINs in query	✅	Staff & subject data fetched in one query
+Client-side cache	✅	5-min cache for years, grades, teachers
+Pagination-ready	✅	Currently loads all assignments for grade
+Staff Page ✅
+Feature	Status	Notes
+Pagination	✅	20 per page with page controls
+Search	✅	Search by name/username
+Client-side cache	✅	5-min cache for staff data
+Industry Standard Assessment
+Current approach (Server Actions + Client State + Simple Cache):
+- ✅ Works well for small-medium apps
+- ✅ No additional dependencies
+- ✅ Easy to understand and maintain
+- ⚠️ Not as sophisticated as React Query for complex scenarios
+When to consider React Query:
+- When you have 10+ different data types to manage
+- When you need optimistic updates
+- When you need complex cache invalidation patterns
+- When you have multiple components sharing same data
+For a school management system with ~5 modules, the current approach is production-ready for up to ~1000 students. Once you scale beyond that, consider adding React Query.
+
+Build Status: ✅ SUCCESS
+Route (app)
+├ ○ /admin                    (Static)
+├ ƒ /admin/academic          (Dynamic - uses cookies)
+├ ○ /admin/assignments       (Static)
+├ ○ /admin/staff             (Static)
+└ ...
+Critical Issues Found:
+Issue	Severity
+51 lint errors	Low
+34 warnings	Low
+1 setState in effect	Medium
+LSP errors (stale)	None
+Issues to Fix Before Student Module:
+1. setState in effect - assessments/schemes/id/page.tsx
+2. Quote escaping - Unescaped " in templates
+3. Unused imports - Minor cleanup
+What's Working:
+Component	Status
+React Query	✅ All pages converted
+Batch queries	✅ N+1 fixed
+Pagination	✅ Staff page
+Cache sharing	✅ Query keys
+Build	✅ Passes
+Ready for Student Module? 
+Yes - The critical architecture is solid:
+- React Query caching working
+- Batch API calls preventing N+1
+- Server components for static pages
+- Client components for interactive pages
+
+
+
+
+studnet module 
+
+==============================================================
+=========================================================
+studnet moduel 
+status VARCHAR NOT NULL DEFAULT 'active'
+CHECK (status IN ('active', 'transferred', 'archived'))
+Why:
+active → currently enrolled
+transferred → left school
+archived → finished (Grade 12 or no longer active but kept for history)
+
+👉 You don’t need “graduated” label, but you DO need end-of-life state

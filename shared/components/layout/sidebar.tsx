@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 import { 
   LayoutDashboard, Users, GraduationCap, BookOpen, 
   Settings, ChevronLeft, ChevronRight, FileText,
-  LucideIcon 
+  UserCheck, LucideIcon 
 } from 'lucide-react';
 
 interface NavItem {
@@ -20,7 +20,8 @@ interface NavItem {
 const NAVIGATION: Record<string, NavItem[]> = {
   admin: [
     { name: 'Dashboard', href: '/admin', icon: LayoutDashboard, exact: true },
-    { name: 'Users', href: '/admin/users', icon: Users },
+    { name: 'Assignments', href: '/admin/assignments', icon: UserCheck },
+    { name: 'Staff', href: '/admin/staff', icon: Users },
     { name: 'Students', href: '/admin/students', icon: GraduationCap },
     { name: 'Academic', href: '/admin/academic', icon: BookOpen },
     { name: 'Reports', href: '/admin/reports', icon: FileText },

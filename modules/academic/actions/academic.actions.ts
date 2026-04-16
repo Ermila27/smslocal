@@ -418,6 +418,15 @@ export async function getGradeSubjectAssignmentsAction(gradeId: string): Promise
   }
 }
 
+export async function getGradeSubjectsByGradesAction(gradeIds: string[]): Promise<ActionResult> {
+  try {
+    const assignments = await service.getGradeSubjectsWithDetailsByGrades(gradeIds);
+    return { success: true, data: assignments };
+  } catch (error: unknown) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
 export async function assignSubjectsToGradeAction(dto: AssignSubjectsToGradeDto): Promise<ActionResult> {
   try {
     academicValidation.assignSubjectsToGrade.parse(dto);

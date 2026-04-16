@@ -1,6 +1,6 @@
 // infrastructure/supabase/repositories/staff.repository.ts
 import { supabaseAdmin } from '../admin';
-import type { IStaffRepository } from '@/modules/staff/repository/staff.repository.interface';
+import type { IStaffRepository, PaginatedResult } from '@/modules/staff/repository/staff.repository.interface';
 import type { StaffRow } from '@/modules/staff/types/staff.types';
 import type { Database } from '../autoDbTypes';
 
@@ -149,5 +149,54 @@ export class StaffRepository implements IStaffRepository {
     if (error) {
       throw new Error(`Failed to soft delete staff: ${error.message}`);
     }
+  }
+
+  async getPaginated(options: {
+    page: number;
+    pageSize: number;
+    role?: 'admin' | 'registrar' | 'teacher';
+    search?: string;
+    includeInactive?: boolean;
+  }): Promise<PaginatedResult<StaffRow>> {
+    const { page, pageSize, role, search, includeInactive } = options;
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    let query = supabaseAdmin
+      .from('staff')
+      .select('*', { count: 'exact' })
+      .order('created_at', { ascending: false })
+      .range(from, to);
+
+    if (role) {
+      query = query.eq('role', role);
+    }
+
+    if (!includeInactive) {
+      query = query.eq('is_active', true);
+    }
+
+    if (search) {
+      query = query.or(
+        `first_name.ilike.%${search}%,middle_name.ilike.%${search}%,last_name.ilike.%${search}%,username.ilike.%${search}%`
+      );
+    }
+
+    const { data, error, count } = await query;
+
+    if (error) {
+      throw new Error(`Failed to fetch paginated staff: ${error.message}`);
+    }
+
+    const total = count || 0;
+    const totalPages = Math.ceil(total / pageSize);
+
+    return {
+      data: (data || []) as StaffRow[],
+      total,
+      page,
+      pageSize,
+      totalPages,
+    };
   }
 }

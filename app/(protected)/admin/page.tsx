@@ -16,7 +16,7 @@ interface AcademicSetupData {
 export default async function AdminDashboard() {
   const [academicSetupResult, gradesResult, yearsResult] = await Promise.all([
     getCurrentAcademicSetupAction(),
-    getAllGradesAction(),
+    getAllGradesAction(), 
     getAllAcademicYearsAction(),
   ]);
 
@@ -41,7 +41,7 @@ export default async function AdminDashboard() {
           { label: 'Current Cycle', value: currentYear?.label || 'Not Set', icon: Calendar },
           { label: 'Active Terms', value: activeTermsCount, icon: BookOpen },
           { label: 'Grades Config', value: gradesCount, icon: Layers },
-          { label: 'Total Cycles', value: yearsCount, icon: Calendar },
+          { label: 'All Our years', value: yearsCount, icon: Calendar },
         ].map((stat, idx) => (
           <div key={idx} className="bg-white border border-slate-200 p-4 flex items-center justify-between shadow-sm">
             <div>

@@ -2,7 +2,7 @@
 import { StaffRules } from '../rules/staff.rules';
 import { staffValidation } from '../validation/staff.schema';
 import type { CreateStaffDto, CreateStaffResponse, StaffRow } from '../types/staff.types';
-import type { IStaffRepository } from '../repository/staff.repository.interface';
+import type { IStaffRepository, PaginatedResult } from '../repository/staff.repository.interface';
 import { supabaseAdmin } from '@/infrastructure/supabase/admin';
 import { handleError, AppError, createError } from '@/core/errors';
 
@@ -108,6 +108,16 @@ export class StaffService {
 
   async deactivateStaff(id: string): Promise<void> {
     return this.repository.softDelete(id);
+  }
+
+  async getPaginated(options: {
+    page: number;
+    pageSize: number;
+    role?: 'admin' | 'registrar' | 'teacher';
+    search?: string;
+    includeInactive?: boolean;
+  }): Promise<PaginatedResult<StaffRow>> {
+    return this.repository.getPaginated(options);
   }
 
   private async generateUniqueUsername(firstName: string, lastName: string): Promise<string> {

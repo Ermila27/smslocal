@@ -1,13 +1,13 @@
-// app/(protected)/admin/academic/curriculum/grade-subjects/page.tsx
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   getGradesWithStatsAction,
   getAllSubjectsAction,
-  getGradeSubjectAssignmentsAction,
+  getGradeSubjectsByGradesAction,
   assignSubjectsToGradeAction,
   removeGradeSubjectAction,
   getAssessmentSchemesAction,
@@ -16,9 +16,10 @@ import {
   SUBJECT_CATEGORIES,
   type SubjectCategory,
 } from '@/modules/academic/validation/subject.schema';
-import type { GradeWithStats, GradeSubjectWithDetails, Subject, AssessmentScheme } from '@/modules/academic/types/academic.types';
+import type { GradeWithStats, GradeSubjectWithDetails, Subject } from '@/modules/academic/types/academic.types';
+import { queryKeys } from '@/shared/lib/query-keys';
 import { Button } from '@/shared/components/ui/button';
-import { Card, CardContent } from '@/shared/components/ui/card';
+import { Card } from '@/shared/components/ui/card';
 import { Dialog } from '@/shared/components/ui/dialog';
 import {
   GraduationCap,
@@ -30,9 +31,8 @@ import {
   Check,
   ChevronRight,
   LayoutGrid,
-  List,
   Trash2,
-  Settings,
+  RefreshCw,
 } from 'lucide-react';
 
 const CATEGORY_COLORS: Record<SubjectCategory, { bg: string; text: string }> = {
@@ -46,125 +46,109 @@ const CATEGORY_COLORS: Record<SubjectCategory, { bg: string; text: string }> = {
 };
 
 export default function GradeSubjectsPage() {
-  const [grades, setGrades] = useState<GradeWithStats[]>([]);
-  const [allSubjects, setAllSubjects] = useState<Subject[]>([]);
-  const [assignments, setAssignments] = useState<Record<string, GradeSubjectWithDetails[]>>({});
-  const [assessmentSchemes, setAssessmentSchemes] = useState<{ id: string; name: string }[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
 
-  // Assign modal state
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [selectedGrade, setSelectedGrade] = useState<GradeWithStats | null>(null);
-  const [modalAssignments, setModalAssignments] = useState<GradeSubjectWithDetails[]>([]);
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<Set<string>>(new Set());
-  const [assigning, setAssigning] = useState(false);
-  const [loadingModal, setLoadingModal] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const { data: grades = [], isLoading: gradesLoading, refetch: refetchGrades } = useQuery({
+    queryKey: queryKeys.academic.grades,
+    queryFn: getGradesWithStatsAction,
+    select: (result) => {
+      if (result.success && result.data) {
+        return result.data as GradeWithStats[];
+      }
+      throw new Error('Failed to load grades');
+    },
+  });
 
-    try {
-      const [gradesRes, subjectsRes, schemesRes] = await Promise.all([
-        getGradesWithStatsAction(),
-        getAllSubjectsAction(),
-        getAssessmentSchemesAction(),
-      ]);
+  const gradeIds = useMemo(() => grades.map((g) => g.id), [grades]);
 
-      if (gradesRes.success) setGrades((gradesRes.data as GradeWithStats[]) || []);
-      if (subjectsRes.success) setAllSubjects((subjectsRes.data as Subject[]) || []);
-      if (schemesRes.success) setAssessmentSchemes((schemesRes.data as AssessmentScheme[]) || []);
-    } catch {
-      toast.error('Failed to load data');
-    }
+  const { data: allGradeSubjects = {}, isLoading: gradeSubjectsLoading } = useQuery({
+    queryKey: queryKeys.academic.gradeSubjectsByGrades(gradeIds),
+    queryFn: () => getGradeSubjectsByGradesAction(gradeIds),
+    enabled: gradeIds.length > 0,
+    select: (result) => {
+      if (result.success && result.data) {
+        return result.data as Record<string, GradeSubjectWithDetails[]>;
+      }
+      return {};
+    },
+  });
 
-    setLoading(false);
-  }, []);
+  const { data: allSubjects = [], isLoading: subjectsLoading } = useQuery({
+    queryKey: ['academic', 'allSubjects'] as const,
+    queryFn: getAllSubjectsAction,
+    select: (result) => {
+      if (result.success && result.data) {
+        return result.data as Subject[];
+      }
+      throw new Error('Failed to load subjects');
+    },
+  });
 
-  useEffect(() => { loadData(); }, [loadData]);
+  const { data: assessmentSchemes = [] } = useQuery({
+    queryKey: ['academic', 'assessmentSchemes'] as const,
+    queryFn: getAssessmentSchemesAction,
+    select: (result) => {
+      if (result.success && result.data) {
+        return result.data as { id: string; name: string }[];
+      }
+      return [];
+    },
+  });
 
-  const getAssignmentsForGrade = (gradeId: string): GradeSubjectWithDetails[] => {
-    return assignments[gradeId] || [];
-  };
+  const modalAssignments = selectedGrade ? (allGradeSubjects[selectedGrade.id] || []) : [];
+  const unassignedSubjects = useMemo(() => {
+    const assignedIds = new Set(modalAssignments.map((a) => a.subject_id));
+    return allSubjects.filter((s) => !assignedIds.has(s.id));
+  }, [modalAssignments, allSubjects]);
 
-  const handleOpenAssign = async (grade: GradeWithStats) => {
-    setSelectedGrade(grade);
-    setSelectedSubjectIds(new Set());
-    setModalAssignments([]);
-    setLoadingModal(true);
-    setShowAssignModal(true);
+  const groupedUnassigned = useMemo(() => {
+    return unassignedSubjects.reduce((acc, subject) => {
+      const cat = (subject.category || 'other') as SubjectCategory;
+      if (!acc[cat]) acc[cat] = [];
+      acc[cat].push(subject);
+      return acc;
+    }, {} as Record<SubjectCategory, Subject[]>);
+  }, [unassignedSubjects]);
 
-    // Load assignments for this grade
-    const result = await getGradeSubjectAssignmentsAction(grade.id);
-    if (result.success && result.data) {
-      setModalAssignments(result.data as GradeSubjectWithDetails[]);
-    }
-    setLoadingModal(false);
-  };
-
-  const getUnassignedSubjects = (): Subject[] => {
-    const assignedIds = new Set(modalAssignments.map(a => a.subject_id));
-    return allSubjects.filter(s => !assignedIds.has(s.id));
-  };
-
-  const handleAssign = async () => {
-    if (!selectedGrade || selectedSubjectIds.size === 0 || assessmentSchemes.length === 0) return;
-
-    setAssigning(true);
-
-    try {
-      const result = await assignSubjectsToGradeAction({
-        grade_id: selectedGrade.id,
-        assignments: Array.from(selectedSubjectIds).map(subjectId => ({
-          subject_id: subjectId,
-          scheme_id: assessmentSchemes[0].id,
-          is_optional: false,
-        })),
-      });
-
+  const assignMutation = useMutation({
+    mutationFn: assignSubjectsToGradeAction,
+    onSuccess: (result) => {
       if (result.success) {
-        toast.success(result.message || 'Subjects assigned');
-
-        // Reload assignments for this grade
-        const assignmentsResult = await getGradeSubjectAssignmentsAction(selectedGrade.id);
-        if (assignmentsResult.success && assignmentsResult.data) {
-          setAssignments(prev => ({ ...prev, [selectedGrade.id]: assignmentsResult.data as GradeSubjectWithDetails[] }));
-        }
-
-        setShowAssignModal(false);
+        toast.success(result.message || 'Subjects assigned successfully');
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.gradeSubjectsByGrades(gradeIds) });
         setSelectedSubjectIds(new Set());
       } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to assign subjects');
+        toast.error(result.error?.message || 'Failed to assign subjects');
       }
-    } catch {
-      toast.error('An unexpected error occurred');
-    }
+    },
+    onError: () => toast.error('An unexpected error occurred'),
+  });
 
-    setAssigning(false);
-  };
-
-  const handleRemove = async (assignment: GradeSubjectWithDetails) => {
-    try {
-      const result = await removeGradeSubjectAction(assignment.id);
+  const removeMutation = useMutation({
+    mutationFn: removeGradeSubjectAction,
+    onSuccess: (result) => {
       if (result.success) {
         toast.success('Subject removed');
-
-        // Update local state
-        setAssignments(prev => ({
-          ...prev,
-          [assignment.grade_id]: prev[assignment.grade_id]?.filter(a => a.id !== assignment.id) || []
-        }));
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.gradeSubjectsByGrades(gradeIds) });
       } else {
-        const errorMsg = typeof result.error === 'string' ? result.error : result.error?.message;
-        toast.error(errorMsg || 'Failed to remove');
+        toast.error(result.error?.message || 'Failed to remove');
       }
-    } catch {
-      toast.error('An unexpected error occurred');
-    }
+    },
+    onError: () => toast.error('An unexpected error occurred'),
+  });
+
+  const handleOpenAssign = (grade: GradeWithStats) => {
+    setSelectedGrade(grade);
+    setSelectedSubjectIds(new Set());
+    setShowAssignModal(true);
   };
 
   const toggleSubject = (id: string) => {
-    setSelectedSubjectIds(prev => {
+    setSelectedSubjectIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -172,17 +156,30 @@ export default function GradeSubjectsPage() {
     });
   };
 
-  const unassignedSubjects = getUnassignedSubjects();
-  const groupedUnassigned = unassignedSubjects.reduce((acc, subject) => {
-    const cat = (subject.category || 'other') as SubjectCategory;
-    if (!acc[cat]) acc[cat] = [];
-    acc[cat].push(subject);
-    return acc;
-  }, {} as Record<SubjectCategory, Subject[]>);
+  const handleAssign = () => {
+    if (!selectedGrade || selectedSubjectIds.size === 0 || assessmentSchemes.length === 0) {
+      toast.error('Please select at least one subject');
+      return;
+    }
+
+    assignMutation.mutate({
+      grade_id: selectedGrade.id,
+      assignments: Array.from(selectedSubjectIds).map((subjectId) => ({
+        subject_id: subjectId,
+        scheme_id: assessmentSchemes[0].id,
+        is_optional: false,
+      })),
+    });
+  };
+
+  const handleRemove = (assignment: GradeSubjectWithDetails) => {
+    removeMutation.mutate(assignment.id);
+  };
+
+  const isLoading = gradesLoading || subjectsLoading || gradeSubjectsLoading;
 
   return (
     <div className="flex flex-col h-full bg-slate-50 min-h-screen font-sans text-slate-900">
-      {/* Top Bar */}
       <div className="bg-white border-b px-6 py-3 flex items-center justify-between sticky top-0 z-10">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 text-slate-500 text-sm">
@@ -195,29 +192,41 @@ export default function GradeSubjectsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={loadData} disabled={loading} className="h-8 text-xs">
-            Sync
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={() => {
+              queryClient.invalidateQueries({ queryKey: queryKeys.academic.grades });
+              queryClient.invalidateQueries({ queryKey: queryKeys.academic.gradeSubjectsByGrades(gradeIds) });
+              queryClient.invalidateQueries({ queryKey: ['academic', 'allSubjects'] });
+            }} 
+            disabled={isLoading} 
+            className="h-8 text-xs"
+          >
+            <RefreshCw className={`mr-2 h-3 w-3 ${isLoading ? 'animate-spin' : ''}`} />
+            Refresh
           </Button>
         </div>
       </div>
 
       <div className="flex-1 p-6">
-        {loading ? (
-          <div className="flex justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+        {isLoading ? (
+          <div className="flex justify-center items-center py-20">
+            <Loader2 className="h-10 w-10 animate-spin text-slate-400" />
           </div>
         ) : grades.length === 0 ? (
           <Card className="max-w-md mx-auto">
-            <CardContent className="py-12 text-center">
+            <div className="py-12 text-center">
               <GraduationCap className="h-12 w-12 mx-auto text-slate-300 mb-3" />
               <p className="text-slate-500">No grades configured.</p>
-              <p className="text-sm text-slate-400 mt-1">Create grades first in the Grades page.</p>
-            </CardContent>
+              <p className="text-sm text-slate-400 mt-1">Create grades first in Academic Structure.</p>
+            </div>
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {grades.map((grade) => {
-              const gradeAssignments = getAssignmentsForGrade(grade.id);
+              const subjects = allGradeSubjects[grade.id] || [];
+              const isLoadingGrade = !allGradeSubjects[grade.id] && gradeSubjectsLoading;
 
               return (
                 <Card key={grade.id} className="overflow-hidden">
@@ -226,34 +235,45 @@ export default function GradeSubjectsPage() {
                       <div>
                         <h3 className="font-semibold text-slate-800">{grade.level_name}</h3>
                         <p className="text-xs text-slate-500">
-                          {gradeAssignments.length} subjects
+                          {isLoadingGrade ? (
+                            <span className="inline-flex items-center gap-1">
+                              <Loader2 className="h-3 w-3 animate-spin" /> Loading...
+                            </span>
+                          ) : (
+                            `${subjects.length} subjects`
+                          )}
                         </p>
                       </div>
-                      <Button size="sm" variant="outline" onClick={() => handleOpenAssign(grade)}>
-                        <Settings className="h-3 w-3 mr-1" />
+                      <Button size="sm" variant="outline" onClick={() => handleOpenAssign(grade)} className="h-7 text-xs">
+                        <Plus className="h-3 w-3 mr-1" />
                         Manage
                       </Button>
                     </div>
                   </div>
 
-                  <div className="p-3">
-                    {gradeAssignments.length === 0 ? (
-                      <p className="text-sm text-slate-400 text-center py-4">No subjects linked</p>
+                  <div className="p-3 min-h-[120px]">
+                    {isLoadingGrade ? (
+                      <div className="flex justify-center items-center h-full">
+                        <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+                      </div>
+                    ) : subjects.length === 0 ? (
+                      <p className="text-sm text-slate-400 text-center py-6">No subjects linked</p>
                     ) : (
-                      <div className="space-y-1">
-                        {gradeAssignments.map((assignment) => {
+                      <div className="space-y-1 max-h-[200px] overflow-y-auto">
+                        {subjects.map((assignment) => {
                           const colors = CATEGORY_COLORS[(assignment.subject_category || 'other') as SubjectCategory];
                           return (
                             <div key={assignment.id} className="flex items-center justify-between p-2 bg-slate-50 rounded text-sm">
-                              <div className="flex items-center gap-2">
-                                <div className={`w-5 h-5 rounded flex items-center justify-center ${colors.bg}`}>
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className={`w-5 h-5 rounded flex items-center justify-center shrink-0 ${colors.bg}`}>
                                   <BookOpen className={`h-3 w-3 ${colors.text}`} />
                                 </div>
                                 <span className="truncate">{assignment.subject_name}</span>
                               </div>
                               <button
                                 onClick={() => handleRemove(assignment)}
-                                className="p-1 hover:bg-red-100 rounded text-red-500 shrink-0"
+                                disabled={removeMutation.isPending}
+                                className="p-1 hover:bg-red-100 rounded text-red-500 shrink-0 cursor-pointer disabled:opacity-50"
                               >
                                 <Trash2 className="h-3 w-3" />
                               </button>
@@ -270,7 +290,6 @@ export default function GradeSubjectsPage() {
         )}
       </div>
 
-      {/* Assign Modal */}
       <Dialog open={showAssignModal} onClose={() => setShowAssignModal(false)} title="" className="max-w-2xl">
         <div className="space-y-4">
           <div className="flex items-center justify-between">
@@ -280,19 +299,15 @@ export default function GradeSubjectsPage() {
                 Manage Subjects for {selectedGrade?.level_name}
               </h3>
               <p className="text-sm text-slate-500 mt-1">
-                Select subjects to add to this grade
+                Select subjects to add to this grade curriculum
               </p>
             </div>
-            <button onClick={() => setShowAssignModal(false)} className="p-1 rounded hover:bg-slate-100">
+            <button onClick={() => setShowAssignModal(false)} className="p-1 rounded hover:bg-slate-100 cursor-pointer">
               <X className="h-5 w-5" />
             </button>
           </div>
 
-          {loadingModal ? (
-            <div className="flex justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-            </div>
-          ) : unassignedSubjects.length === 0 ? (
+          {unassignedSubjects.length === 0 ? (
             <div className="p-8 text-center text-slate-500">
               <CheckCircle className="h-12 w-12 mx-auto text-emerald-400 mb-3" />
               <p className="font-medium">All subjects assigned!</p>
@@ -318,7 +333,7 @@ export default function GradeSubjectsPage() {
                           <button
                             key={subject.id}
                             onClick={() => toggleSubject(subject.id)}
-                            className={`w-full flex items-center gap-3 p-2 rounded transition-all text-left ${
+                            className={`w-full flex items-center gap-3 p-2 rounded transition-all text-left cursor-pointer ${
                               isSelected ? 'bg-indigo-50 border border-indigo-200' : 'hover:bg-slate-50'
                             }`}
                           >
@@ -327,10 +342,10 @@ export default function GradeSubjectsPage() {
                             }`}>
                               {isSelected && <Check className="h-3 w-3 text-white" />}
                             </div>
-                            <div className={`w-6 h-6 rounded flex items-center justify-center ${colors.bg}`}>
+                            <div className={`w-6 h-6 rounded flex items-center justify-center shrink-0 ${colors.bg}`}>
                               <BookOpen className={`h-3 w-3 ${colors.text}`} />
                             </div>
-                            <div className="flex-1">
+                            <div className="flex-1 min-w-0">
                               <span className="text-sm">{subject.name}</span>
                               {subject.code && <span className="text-xs text-slate-400 ml-2">{subject.code}</span>}
                             </div>
@@ -361,10 +376,10 @@ export default function GradeSubjectsPage() {
             </Button>
             <Button
               onClick={handleAssign}
-              disabled={selectedSubjectIds.size === 0 || assigning || assessmentSchemes.length === 0}
+              disabled={selectedSubjectIds.size === 0 || assignMutation.isPending || assessmentSchemes.length === 0}
               className="flex-1 bg-indigo-600 hover:bg-indigo-700"
             >
-              {assigning ? (
+              {assignMutation.isPending ? (
                 <><Loader2 className="h-4 w-4 animate-spin mr-2" />Assigning...</>
               ) : (
                 <>Assign {selectedSubjectIds.size > 0 ? `(${selectedSubjectIds.size})` : ''}</>
@@ -373,7 +388,6 @@ export default function GradeSubjectsPage() {
           </div>
         </div>
       </Dialog>
-
     </div>
   );
 }

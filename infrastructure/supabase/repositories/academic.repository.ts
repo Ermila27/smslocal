@@ -10,6 +10,7 @@ import type {
   Section,
   SectionWithStats,
   GradeWithStats,
+  GradeSubjectWithDetails,
   CreateAcademicYearDto,
   CreateTermDto,
   CreateGradeDto,
@@ -634,6 +635,30 @@ export class AcademicRepository implements IAcademicRepository {
     if (error) throw new Error(`Failed to remove assignment: ${error.message}`);
   }
 
+  async getGradeSubjectsByGrades(gradeIds: string[]): Promise<Record<string, import('@/modules/academic/types/academic.types').GradeSubjectAssignment[]>> {
+    if (gradeIds.length === 0) return {};
+
+    const supabase = await this.getClient();
+
+    const { data, error } = await supabase
+      .from('grade_subject_schemes')
+      .select('*')
+      .in('grade_id', gradeIds);
+
+    if (error) throw new Error(`Failed to fetch assignments: ${error.message}`);
+
+    const result: Record<string, import('@/modules/academic/types/academic.types').GradeSubjectAssignment[]> = {};
+    for (const id of gradeIds) {
+      result[id] = [];
+    }
+    for (const item of (data ?? [])) {
+      if (result[item.grade_id]) {
+        result[item.grade_id].push(item);
+      }
+    }
+    return result;
+  }
+
   async getGradeSubjectWithDetails(gradeId: string): Promise<import('@/modules/academic/types/academic.types').GradeSubjectWithDetails[]> {
     const supabase = await this.getClient();
 
@@ -657,5 +682,88 @@ export class AcademicRepository implements IAcademicRepository {
       grade_name: d.grade?.level_name,
       scheme_name: d.scheme?.name,
     }));
+  }
+
+  async getSectionById(sectionId: string): Promise<Section | null> {
+    const supabase = await this.getClient();
+
+    const { data, error } = await supabase
+      .from('sections')
+      .select('*')
+      .eq('id', sectionId)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Failed to fetch section: ${error.message}`);
+    }
+
+    return data || null;
+  }
+
+  async getGradeSubjectById(gradeSubjectId: string): Promise<GradeSubjectWithDetails | null> {
+    const supabase = await this.getClient();
+
+    const { data, error } = await supabase
+      .from('grade_subject_schemes')
+      .select(`
+        *,
+        subject:subjects(name, code, category),
+        grade:grades(level_name),
+        scheme:assessment_schemes(name)
+      `)
+      .eq('id', gradeSubjectId)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Failed to fetch grade subject: ${error.message}`);
+    }
+
+    if (!data) return null;
+
+    return {
+      ...data,
+      subject_name: (data as any).subject?.name,
+      subject_code: (data as any).subject?.code,
+      subject_category: (data as any).subject?.category,
+      grade_name: (data as any).grade?.level_name,
+      scheme_name: (data as any).scheme?.name,
+    };
+  }
+
+  async getGradeSubjectsWithDetailsByGrades(gradeIds: string[]): Promise<Record<string, GradeSubjectWithDetails[]>> {
+    if (gradeIds.length === 0) return {};
+
+    const supabase = await this.getClient();
+
+    const { data, error } = await supabase
+      .from('grade_subject_schemes')
+      .select(`
+        *,
+        subject:subjects(name, code, category),
+        grade:grades(level_name),
+        scheme:assessment_schemes(name)
+      `)
+      .in('grade_id', gradeIds);
+
+    if (error) throw new Error(`Failed to fetch assignments: ${error.message}`);
+
+    const result: Record<string, GradeSubjectWithDetails[]> = {};
+    for (const id of gradeIds) {
+      result[id] = [];
+    }
+    for (const item of (data ?? [])) {
+      const gradeId = (item as any).grade_id;
+      if (result[gradeId]) {
+        result[gradeId].push({
+          ...item,
+          subject_name: (item as any).subject?.name,
+          subject_code: (item as any).subject?.code,
+          subject_category: (item as any).subject?.category,
+          grade_name: (item as any).grade?.level_name,
+          scheme_name: (item as any).scheme?.name,
+        });
+      }
+    }
+    return result;
   }
 }

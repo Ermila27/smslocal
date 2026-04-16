@@ -315,4 +315,8 @@ export class AcademicService {
   async getGradeSubjectWithDetails(gradeId: string): Promise<GradeSubjectWithDetails[]> {
     return this.repository.getGradeSubjectWithDetails(gradeId);
   }
+
+  async getGradeSubjectsWithDetailsByGrades(gradeIds: string[]): Promise<Record<string, GradeSubjectWithDetails[]>> {
+    return this.repository.getGradeSubjectsWithDetailsByGrades(gradeIds);
+  }
 }
