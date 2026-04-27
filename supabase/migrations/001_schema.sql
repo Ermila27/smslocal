@@ -1,289 +1,344 @@
--- =========================================
--- SCHEMA: Extensions, Functions, Tables
--- =========================================
+-- 001_schema.sql: Extensions, functions, tables, primary keys, foreign keys
+-- Date: 2026-04-22
 
 SET search_path TO public, extensions;
 
--- =========================================
--- EXTENSIONS
--- =========================================
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp" SCHEMA extensions;
+-- ==========================================
+-- FUNCTIONS
+-- ==========================================
 
--- =========================================
--- COMMON FUNCTIONS
--- =========================================
-
--- Auto-update updated_at
-CREATE OR REPLACE FUNCTION set_updated_at()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION activate_academic_year(p_year_id uuid)
+RETURNS void AS $$
 BEGIN
-  NEW.updated_at = now();
-  RETURN NEW;
-END;
-$$;
-
--- Validate mark score against component max
-CREATE OR REPLACE FUNCTION validate_mark_score()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
-DECLARE
-  max_val NUMERIC;
-BEGIN
-  SELECT max_mark INTO max_val
-  FROM assessment_components
-  WHERE id = NEW.component_id;
-
-  IF NEW.raw_score IS NOT NULL AND NEW.raw_score > max_val THEN
-    RAISE EXCEPTION
-      'raw_score (%) exceeds max_mark (%) for component %',
-      NEW.raw_score, max_val, NEW.component_id;
+  IF EXISTS (SELECT 1 FROM academic_years WHERE status = 'ACTIVE' AND id != p_year_id) THEN
+    RAISE EXCEPTION 'Cannot activate. Another year is currently active. Please finalize it first.';
   END IF;
-
-  RETURN NEW;
+  UPDATE academic_years SET is_current = false WHERE id != p_year_id;
+  UPDATE academic_years SET status = 'ACTIVE', is_current = true WHERE id = p_year_id;
 END;
-$$;
+$$ LANGUAGE plpgsql;
 
--- =========================================
--- ID GENERATION (PER YEAR SAFE)
--- =========================================
-
-CREATE TABLE id_counters (
-    year TEXT PRIMARY KEY,
-    student_seq INT DEFAULT 0,
-    staff_seq INT DEFAULT 0
-);
-
-CREATE OR REPLACE FUNCTION generate_student_id()
-RETURNS TEXT AS $$
-DECLARE
-    current_year TEXT := to_char(CURRENT_DATE, 'YYYY');
-    next_val INT;
+CREATE OR REPLACE FUNCTION transition_academic_year_status(p_year_id uuid, p_new_status varchar)
+RETURNS void AS $$
 BEGIN
-    INSERT INTO id_counters (year, student_seq)
-    VALUES (current_year, 1)
-    ON CONFLICT (year)
-    DO UPDATE SET student_seq = id_counters.student_seq + 1
-    RETURNING student_seq INTO next_val;
+  IF NOT EXISTS (SELECT 1 FROM academic_years WHERE id = p_year_id) THEN
+    RAISE EXCEPTION 'Academic year not found.';
+  END IF;
+  IF p_new_status = 'FINALIZED' THEN
+    UPDATE academic_years SET status = p_new_status, is_current = false WHERE id = p_year_id;
+  ELSE
+    UPDATE academic_years SET status = p_new_status WHERE id = p_year_id;
+  END IF;
+END;
+$$ LANGUAGE plpgsql;
 
-    RETURN 'NSR/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
+CREATE OR REPLACE FUNCTION create_term(p_academic_year_id uuid, p_term_number integer)
+RETURNS uuid AS $$
+DECLARE v_year_status VARCHAR; v_exists_count INTEGER; v_new_term_id UUID;
+BEGIN
+  SELECT status INTO v_year_status FROM academic_years WHERE id = p_academic_year_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Academic year not found'; END IF;
+  IF v_year_status IN ('FINALIZED', 'ARCHIVED') THEN RAISE EXCEPTION 'Cannot create term. Year is %', v_year_status; END IF;
+  SELECT COUNT(*) INTO v_exists_count FROM terms WHERE academic_year_id = p_academic_year_id AND term_number = p_term_number;
+  IF v_exists_count > 0 THEN RAISE EXCEPTION 'Term % already exists', p_term_number; END IF;
+  INSERT INTO terms (academic_year_id, term_number, status) VALUES (p_academic_year_id, p_term_number, 'upcoming') RETURNING id INTO v_new_term_id;
+  RETURN v_new_term_id;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION transition_term_status(p_term_id uuid, p_new_status varchar)
+RETURNS void AS $$
+DECLARE v_current_status VARCHAR; v_year_status VARCHAR; v_academic_year_id UUID;
+BEGIN
+  SELECT status, academic_year_id INTO v_current_status, v_academic_year_id FROM terms WHERE id = p_term_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Term not found'; END IF;
+  SELECT status INTO v_year_status FROM academic_years WHERE id = v_academic_year_id;
+  IF v_year_status IN ('FINALIZED', 'ARCHIVED') THEN RAISE EXCEPTION 'Cannot modify term. Year is %', v_year_status; END IF;
+  UPDATE terms SET status = p_new_status, updated_at = NOW() WHERE id = p_term_id;
 END;
 $$ LANGUAGE plpgsql;
 
 CREATE OR REPLACE FUNCTION generate_staff_id()
-RETURNS TEXT AS $$
-DECLARE
-    current_year TEXT := to_char(CURRENT_DATE, 'YYYY');
-    next_val INT;
+RETURNS text AS $$
+DECLARE current_year TEXT := to_char(CURRENT_DATE, 'YYYY'); next_val INT;
 BEGIN
-    INSERT INTO id_counters (year, staff_seq)
-    VALUES (current_year, 1)
-    ON CONFLICT (year)
-    DO UPDATE SET staff_seq = id_counters.staff_seq + 1
-    RETURNING staff_seq INTO next_val;
-
-    RETURN 'STF/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
+  INSERT INTO id_counters (year, staff_seq) VALUES (current_year, 1) ON CONFLICT (year) DO UPDATE SET staff_seq = id_counters.staff_seq + 1 RETURNING staff_seq INTO next_val;
+  RETURN 'STF/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
 END;
 $$ LANGUAGE plpgsql;
 
--- =========================================
--- PEOPLE
--- =========================================
+CREATE OR REPLACE FUNCTION generate_student_id()
+RETURNS text AS $$
+DECLARE current_year TEXT := to_char(CURRENT_DATE, 'YYYY'); next_val INT;
+BEGIN
+  INSERT INTO id_counters (year, student_seq) VALUES (current_year, 1) ON CONFLICT (year) DO UPDATE SET student_seq = id_counters.student_seq + 1 RETURNING student_seq INTO next_val;
+  RETURN 'NSR/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
+END;
+$$ LANGUAGE plpgsql;
 
-CREATE TABLE staff (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id uuid UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
-    staff_id_string VARCHAR NOT NULL UNIQUE,
-    first_name VARCHAR NOT NULL,
-    last_name VARCHAR NOT NULL,
-    role VARCHAR NOT NULL CHECK (role IN ('admin','registrar','teacher')),
-    is_active BOOLEAN DEFAULT TRUE,
-    deleted_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+CREATE OR REPLACE FUNCTION set_updated_at()
+RETURNS trigger AS $$
+BEGIN NEW.updated_at = now(); RETURN NEW; END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION validate_mark_score()
+RETURNS trigger AS $$
+DECLARE max_val NUMERIC;
+BEGIN
+  SELECT max_mark INTO max_val FROM assessment_components WHERE id = NEW.component_id;
+  IF max_val IS NULL THEN RAISE EXCEPTION 'Invalid component_id'; END IF;
+  IF NEW.raw_score IS NOT NULL AND NEW.raw_score > max_val THEN RAISE EXCEPTION 'raw_score (%) exceeds max_mark (%)', NEW.raw_score, max_val; END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ==========================================
+-- TABLES
+-- ==========================================
+
+CREATE TABLE IF NOT EXISTS academic_years (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    label varchar NOT NULL,
+    is_current boolean DEFAULT false,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    status varchar DEFAULT 'PLANNING' NOT NULL
 );
 
-CREATE TABLE students (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id uuid UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
-    student_id_string VARCHAR NOT NULL UNIQUE,
-    first_name VARCHAR NOT NULL,
-    middle_name VARCHAR,
-    last_name VARCHAR NOT NULL,
-    father_name VARCHAR NOT NULL,
-    grand_father_name VARCHAR,
-    date_of_birth DATE,
-    gender VARCHAR CHECK (gender IN ('Male','Female')),
-    phone VARCHAR,
-    address TEXT,
-    is_active BOOLEAN DEFAULT TRUE,
-    deleted_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+CREATE TABLE IF NOT EXISTS terms (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    academic_year_id uuid NOT NULL,
+    term_number integer NOT NULL,
+    status varchar DEFAULT 'upcoming' NOT NULL,
+    start_date date,
+    end_date date,
+    is_locked boolean DEFAULT false,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
--- =========================================
--- ACADEMIC STRUCTURE
--- =========================================
-
-CREATE TABLE academic_years (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    label VARCHAR NOT NULL UNIQUE,
-    is_current BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+CREATE TABLE IF NOT EXISTS assessment_components (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    scheme_id uuid NOT NULL,
+    label varchar NOT NULL,
+    max_mark numeric(5,2) NOT NULL,
+    weight_percentage integer NOT NULL,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
--- Only one current year
-CREATE UNIQUE INDEX uq_one_current_year
-ON academic_years (is_current)
-WHERE is_current = true;
-
-CREATE TABLE terms (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    academic_year_id uuid NOT NULL REFERENCES academic_years(id) ON DELETE CASCADE,
-    term_number INT NOT NULL CHECK (term_number IN (1,2,3)),
-    status VARCHAR NOT NULL DEFAULT 'upcoming'
-        CHECK (status IN ('upcoming','active','grading','closed')),
-    start_date DATE,
-    end_date DATE,
-    is_locked BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    UNIQUE(academic_year_id, term_number),
-    CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)
+CREATE TABLE IF NOT EXISTS assessment_schemes (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    name varchar NOT NULL,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
-CREATE TABLE grades (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    level_name VARCHAR NOT NULL UNIQUE,
-    education_level VARCHAR(20)
-        CHECK (education_level IN ('kindergarten','primary','middle','highschool'))
-        NOT NULL DEFAULT 'primary',
-    display_order INT NOT NULL DEFAULT 0,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+CREATE TABLE IF NOT EXISTS assignments (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    staff_id uuid,
+    grade_subject_id uuid NOT NULL,
+    section_id uuid NOT NULL,
+    term_id uuid NOT NULL,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    created_by uuid
 );
 
-CREATE TABLE sections (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    grade_id uuid NOT NULL REFERENCES grades(id) ON DELETE RESTRICT,
-    label VARCHAR NOT NULL,
-    max_capacity INT DEFAULT 50,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    UNIQUE(grade_id, label)
+CREATE TABLE IF NOT EXISTS enrollments (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    student_id uuid NOT NULL,
+    section_id uuid NOT NULL,
+    academic_year_id uuid NOT NULL,
+    status varchar DEFAULT 'Active' NOT NULL,
+    final_average numeric(5,2),
+    conduct_grade varchar(2),
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
-CREATE TABLE subjects (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name VARCHAR NOT NULL UNIQUE,
-    code VARCHAR(10) UNIQUE,
-    category VARCHAR(50)
-        CHECK (category IN ('languages','sciences','mathematics','social_sciences','arts','technical','other'))
-        DEFAULT 'other',
-    is_core BOOLEAN DEFAULT FALSE,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+CREATE TABLE IF NOT EXISTS grade_subject_schemes (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    grade_id uuid NOT NULL,
+    subject_id uuid NOT NULL,
+    scheme_id uuid NOT NULL,
+    is_optional boolean DEFAULT false,
+    is_active boolean DEFAULT true,
+    effective_from timestamptz DEFAULT now(),
+    effective_until timestamptz,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    stream_type varchar(20)
 );
 
--- =========================================
--- GRADING STRUCTURE
--- =========================================
-
-CREATE TABLE assessment_schemes (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name VARCHAR NOT NULL UNIQUE,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+CREATE TABLE IF NOT EXISTS grades (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    level_name varchar NOT NULL,
+    education_level varchar(20) DEFAULT 'primary' NOT NULL,
+    display_order integer DEFAULT 0 NOT NULL,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
-CREATE TABLE assessment_components (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    scheme_id uuid NOT NULL REFERENCES assessment_schemes(id) ON DELETE RESTRICT,
-    label VARCHAR NOT NULL,
-    max_mark NUMERIC(5,2) NOT NULL CHECK (max_mark > 0),
-    weight_percentage INT NOT NULL CHECK (weight_percentage > 0 AND weight_percentage <= 100),
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    UNIQUE(scheme_id, label)
+CREATE TABLE IF NOT EXISTS guardians (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    full_name varchar NOT NULL,
+    phone varchar,
+    relation varchar,
+    created_at timestamptz DEFAULT now()
 );
 
-CREATE TABLE grade_subject_schemes (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    grade_id uuid NOT NULL REFERENCES grades(id) ON DELETE RESTRICT,
-    subject_id uuid NOT NULL REFERENCES subjects(id) ON DELETE RESTRICT,
-    scheme_id uuid NOT NULL REFERENCES assessment_schemes(id) ON DELETE RESTRICT,
-    is_optional BOOLEAN DEFAULT FALSE,
-    is_active BOOLEAN DEFAULT TRUE,
-    effective_from TIMESTAMPTZ DEFAULT now(),
-    effective_until TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+CREATE TABLE IF NOT EXISTS id_counters (
+    year varchar NOT NULL,
+    student_seq integer DEFAULT 0,
+    staff_seq integer DEFAULT 0
 );
 
--- =========================================
--- ENROLLMENT & ASSIGNMENTS
--- =========================================
-
-CREATE TABLE enrollments (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    student_id uuid NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
-    section_id uuid NOT NULL REFERENCES sections(id) ON DELETE RESTRICT,
-    academic_year_id uuid NOT NULL REFERENCES academic_years(id) ON DELETE RESTRICT,
-    status VARCHAR CHECK (status IN ('Current','Promoted','Failed','Withdrawn')),
-    final_average NUMERIC(5,2),
-    conduct_grade VARCHAR(2)
-        CHECK (conduct_grade IN ('A','B','C','D','F')),
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    UNIQUE(student_id, academic_year_id)
+CREATE TABLE IF NOT EXISTS marks (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    enrollment_id uuid NOT NULL,
+    assignment_id uuid NOT NULL,
+    component_id uuid NOT NULL,
+    raw_score numeric(5,2),
+    status varchar DEFAULT 'present' NOT NULL,
+    recorded_by uuid,
+    change_history jsonb DEFAULT '[]'::jsonb,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
-CREATE TABLE assignments (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    staff_id uuid REFERENCES staff(id) ON DELETE SET NULL,
-    grade_subject_id uuid NOT NULL REFERENCES grade_subject_schemes(id) ON DELETE RESTRICT,
-    section_id uuid NOT NULL REFERENCES sections(id) ON DELETE RESTRICT,
-    term_id uuid NOT NULL REFERENCES terms(id) ON DELETE RESTRICT,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+CREATE TABLE IF NOT EXISTS sections (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    grade_id uuid NOT NULL,
+    label varchar NOT NULL,
+    max_capacity integer DEFAULT 50,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
--- =========================================
--- MARKS (CRITICAL TABLE)
--- =========================================
-
-CREATE TABLE marks (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    enrollment_id uuid NOT NULL REFERENCES enrollments(id) ON DELETE RESTRICT,
-    assignment_id uuid NOT NULL REFERENCES assignments(id) ON DELETE RESTRICT,
-    component_id uuid NOT NULL REFERENCES assessment_components(id) ON DELETE RESTRICT,
-    raw_score NUMERIC(5,2) CHECK (raw_score >= 0),
-    status VARCHAR NOT NULL DEFAULT 'present'
-        CHECK (status IN ('present','absent','exempt','makeup','medical')),
-    recorded_by uuid REFERENCES auth.users(id),
-    change_history JSONB DEFAULT '[]'::jsonb,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-
-    -- Prevent invalid logic
-    CHECK (
-      (status = 'present' AND raw_score IS NOT NULL)
-      OR
-      (status <> 'present' AND raw_score IS NULL)
-    ),
-
-    UNIQUE(enrollment_id, assignment_id, component_id)
+CREATE TABLE IF NOT EXISTS staff (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    user_id uuid,
+    staff_id_string varchar DEFAULT generate_staff_id() NOT NULL,
+    first_name varchar NOT NULL,
+    last_name varchar NOT NULL,
+    role varchar NOT NULL,
+    is_active boolean DEFAULT true,
+    deleted_at timestamptz,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    username varchar,
+    middle_name varchar,
+    must_change_password boolean DEFAULT true,
+    department varchar,
+    national_id varchar
 );
 
--- =========================================
--- SEED (MINIMAL)
--- =========================================
+CREATE TABLE IF NOT EXISTS student_guardians (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    student_id uuid NOT NULL,
+    guardian_id uuid NOT NULL,
+    is_primary boolean DEFAULT false
+);
 
-INSERT INTO assessment_schemes (id, name, is_active)
-VALUES (uuid_generate_v4(), 'Ethiopian National Curriculum', TRUE)
-ON CONFLICT (name) DO NOTHING;
+CREATE TABLE IF NOT EXISTS students (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    user_id uuid,
+    student_id_string varchar NOT NULL,
+    first_name varchar NOT NULL,
+    father_name varchar NOT NULL,
+    grand_father_name varchar,
+    date_of_birth date,
+    gender varchar,
+    phone varchar,
+    address text,
+    is_active boolean DEFAULT true,
+    deleted_at timestamptz,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS subjects (
+    id uuid DEFAULT uuid_generate_v4() NOT NULL,
+    name varchar NOT NULL,
+    code varchar(10),
+    category varchar(50) DEFAULT 'other',
+    is_core boolean DEFAULT false,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
+);
+
+-- ==========================================
+-- PRIMARY KEYS
+-- ==========================================
+
+ALTER TABLE academic_years ADD CONSTRAINT academic_years_pkey PRIMARY KEY (id);
+ALTER TABLE terms ADD CONSTRAINT terms_pkey PRIMARY KEY (id);
+ALTER TABLE assessment_components ADD CONSTRAINT assessment_components_pkey PRIMARY KEY (id);
+ALTER TABLE assessment_schemes ADD CONSTRAINT assessment_schemes_pkey PRIMARY KEY (id);
+ALTER TABLE assignments ADD CONSTRAINT assignments_pkey PRIMARY KEY (id);
+ALTER TABLE enrollments ADD CONSTRAINT enrollments_pkey PRIMARY KEY (id);
+ALTER TABLE grade_subject_schemes ADD CONSTRAINT grade_subject_schemes_pkey PRIMARY KEY (id);
+ALTER TABLE grades ADD CONSTRAINT grades_pkey PRIMARY KEY (id);
+ALTER TABLE guardians ADD CONSTRAINT guardians_pkey PRIMARY KEY (id);
+ALTER TABLE id_counters ADD CONSTRAINT id_counters_pkey PRIMARY KEY (year);
+ALTER TABLE marks ADD CONSTRAINT marks_pkey PRIMARY KEY (id);
+ALTER TABLE sections ADD CONSTRAINT sections_pkey PRIMARY KEY (id);
+ALTER TABLE staff ADD CONSTRAINT staff_pkey PRIMARY KEY (id);
+ALTER TABLE student_guardians ADD CONSTRAINT student_guardians_pkey PRIMARY KEY (id);
+ALTER TABLE students ADD CONSTRAINT students_pkey PRIMARY KEY (id);
+ALTER TABLE subjects ADD CONSTRAINT subjects_pkey PRIMARY KEY (id);
+
+-- ==========================================
+-- UNIQUE CONSTRAINTS
+-- ==========================================
+
+ALTER TABLE assessment_components ADD CONSTRAINT assessment_components_scheme_id_label_key UNIQUE (scheme_id, label);
+ALTER TABLE assessment_schemes ADD CONSTRAINT assessment_schemes_name_key UNIQUE (name);
+ALTER TABLE enrollments ADD CONSTRAINT enrollments_student_id_academic_year_id_key UNIQUE (student_id, academic_year_id);
+ALTER TABLE grade_subject_schemes ADD CONSTRAINT grade_subject_schemes_grade_subject_unique UNIQUE (grade_id, subject_id);
+ALTER TABLE grades ADD CONSTRAINT grades_level_name_key UNIQUE (level_name);
+ALTER TABLE marks ADD CONSTRAINT marks_enrollment_id_assignment_id_component_id_key UNIQUE (enrollment_id, assignment_id, component_id);
+ALTER TABLE sections ADD CONSTRAINT sections_grade_id_label_key UNIQUE (grade_id, label);
+ALTER TABLE staff ADD CONSTRAINT staff_staff_id_string_key UNIQUE (staff_id_string);
+ALTER TABLE staff ADD CONSTRAINT staff_user_id_key UNIQUE (user_id);
+ALTER TABLE staff ADD CONSTRAINT staff_username_key UNIQUE (username);
+ALTER TABLE student_guardians ADD CONSTRAINT student_guardians_student_id_guardian_id_key UNIQUE (student_id, guardian_id);
+ALTER TABLE students ADD CONSTRAINT students_student_id_string_key UNIQUE (student_id_string);
+ALTER TABLE students ADD CONSTRAINT students_user_id_key UNIQUE (user_id);
+ALTER TABLE subjects ADD CONSTRAINT subjects_code_key UNIQUE (code);
+ALTER TABLE subjects ADD CONSTRAINT subjects_name_key UNIQUE (name);
+ALTER TABLE terms ADD CONSTRAINT terms_academic_year_id_term_number_key UNIQUE (academic_year_id, term_number);
+ALTER TABLE assignments ADD CONSTRAINT unique_assignment_per_term UNIQUE (grade_subject_id, section_id, term_id);
+
+-- ==========================================
+-- FOREIGN KEYS
+-- ==========================================
+
+ALTER TABLE assessment_components ADD CONSTRAINT assessment_components_scheme_id_fkey FOREIGN KEY (scheme_id) REFERENCES assessment_schemes(id) ON DELETE RESTRICT;
+ALTER TABLE assignments ADD CONSTRAINT assignments_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id);
+ALTER TABLE assignments ADD CONSTRAINT assignments_grade_subject_id_fkey FOREIGN KEY (grade_subject_id) REFERENCES grade_subject_schemes(id) ON DELETE RESTRICT;
+ALTER TABLE assignments ADD CONSTRAINT assignments_section_id_fkey FOREIGN KEY (section_id) REFERENCES sections(id) ON DELETE RESTRICT;
+ALTER TABLE assignments ADD CONSTRAINT assignments_staff_id_fkey FOREIGN KEY (staff_id) REFERENCES staff(id) ON DELETE RESTRICT;
+ALTER TABLE assignments ADD CONSTRAINT assignments_term_id_fkey FOREIGN KEY (term_id) REFERENCES terms(id) ON DELETE RESTRICT;
+ALTER TABLE enrollments ADD CONSTRAINT enrollments_academic_year_id_fkey FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE RESTRICT;
+ALTER TABLE enrollments ADD CONSTRAINT enrollments_section_id_fkey FOREIGN KEY (section_id) REFERENCES sections(id) ON DELETE RESTRICT;
+ALTER TABLE enrollments ADD CONSTRAINT enrollments_student_id_fkey FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT;
+ALTER TABLE grade_subject_schemes ADD CONSTRAINT grade_subject_schemes_grade_id_fkey FOREIGN KEY (grade_id) REFERENCES grades(id) ON DELETE RESTRICT;
+ALTER TABLE grade_subject_schemes ADD CONSTRAINT grade_subject_schemes_scheme_id_fkey FOREIGN KEY (scheme_id) REFERENCES assessment_schemes(id) ON DELETE RESTRICT;
+ALTER TABLE grade_subject_schemes ADD CONSTRAINT grade_subject_schemes_subject_id_fkey FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE RESTRICT;
+ALTER TABLE marks ADD CONSTRAINT marks_assignment_id_fkey FOREIGN KEY (assignment_id) REFERENCES assignments(id) ON DELETE RESTRICT;
+ALTER TABLE marks ADD CONSTRAINT marks_component_id_fkey FOREIGN KEY (component_id) REFERENCES assessment_components(id) ON DELETE RESTRICT;
+ALTER TABLE marks ADD CONSTRAINT marks_enrollment_id_fkey FOREIGN KEY (enrollment_id) REFERENCES enrollments(id) ON DELETE RESTRICT;
+ALTER TABLE marks ADD CONSTRAINT marks_recorded_by_fkey FOREIGN KEY (recorded_by) REFERENCES auth.users(id);
+ALTER TABLE sections ADD CONSTRAINT sections_grade_id_fkey FOREIGN KEY (grade_id) REFERENCES grades(id) ON DELETE RESTRICT;
+ALTER TABLE staff ADD CONSTRAINT staff_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE student_guardians ADD CONSTRAINT student_guardians_guardian_id_fkey FOREIGN KEY (guardian_id) REFERENCES guardians(id) ON DELETE CASCADE;
+ALTER TABLE student_guardians ADD CONSTRAINT student_guardians_student_id_fkey FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE;
+ALTER TABLE students ADD CONSTRAINT students_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+ALTER TABLE terms ADD CONSTRAINT terms_academic_year_id_fkey FOREIGN KEY (academic_year_id) REFERENCES academic_years(id) ON DELETE CASCADE;

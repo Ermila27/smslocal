@@ -20,6 +20,7 @@ export type Database = {
           id: string
           is_current: boolean | null
           label: string
+          status: string
           updated_at: string | null
         }
         Insert: {
@@ -27,6 +28,7 @@ export type Database = {
           id?: string
           is_current?: boolean | null
           label: string
+          status?: string
           updated_at?: string | null
         }
         Update: {
@@ -34,6 +36,7 @@ export type Database = {
           id?: string
           is_current?: boolean | null
           label?: string
+          status?: string
           updated_at?: string | null
         }
         Relationships: []
@@ -180,7 +183,7 @@ export type Database = {
           final_average: number | null
           id: string
           section_id: string
-          status: string | null
+          status: string
           student_id: string
           updated_at: string | null
         }
@@ -191,7 +194,7 @@ export type Database = {
           final_average?: number | null
           id?: string
           section_id: string
-          status?: string | null
+          status?: string
           student_id: string
           updated_at?: string | null
         }
@@ -202,7 +205,7 @@ export type Database = {
           final_average?: number | null
           id?: string
           section_id?: string
-          status?: string | null
+          status?: string
           student_id?: string
           updated_at?: string | null
         }
@@ -212,6 +215,13 @@ export type Database = {
             columns: ["academic_year_id"]
             isOneToOne: false
             referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "enrollments_academic_year_id_fkey"
+            columns: ["academic_year_id"]
+            isOneToOne: false
+            referencedRelation: "academic_years_with_stats"
             referencedColumns: ["id"]
           },
           {
@@ -574,8 +584,6 @@ export type Database = {
           grand_father_name: string | null
           id: string
           is_active: boolean | null
-          last_name: string
-          middle_name: string | null
           phone: string | null
           student_id_string: string
           updated_at: string | null
@@ -586,14 +594,12 @@ export type Database = {
           created_at?: string | null
           date_of_birth?: string | null
           deleted_at?: string | null
-          father_name?: string
+          father_name: string
           first_name: string
           gender?: string | null
           grand_father_name?: string | null
           id?: string
           is_active?: boolean | null
-          last_name: string
-          middle_name?: string | null
           phone?: string | null
           student_id_string: string
           updated_at?: string | null
@@ -610,8 +616,6 @@ export type Database = {
           grand_father_name?: string | null
           id?: string
           is_active?: boolean | null
-          last_name?: string
-          middle_name?: string | null
           phone?: string | null
           student_id_string?: string
           updated_at?: string | null
@@ -694,10 +698,47 @@ export type Database = {
             referencedRelation: "academic_years"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "terms_academic_year_id_fkey"
+            columns: ["academic_year_id"]
+            isOneToOne: false
+            referencedRelation: "academic_years_with_stats"
+            referencedColumns: ["id"]
+          },
         ]
       }
     }
     Views: {
+      academic_years_with_stats: {
+        Row: {
+          created_at: string | null
+          id: string | null
+          is_current: boolean | null
+          label: string | null
+          status: string | null
+          terms_count: number | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string | null
+          is_current?: boolean | null
+          label?: string | null
+          status?: string | null
+          terms_count?: never
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string | null
+          is_current?: boolean | null
+          label?: string | null
+          status?: string | null
+          terms_count?: never
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       section_status_summary: {
         Row: {
           current_students: number | null
@@ -712,6 +753,24 @@ export type Database = {
       }
     }
     Functions: {
+      create_term: {
+        Args: { p_academic_year_id: string; p_term_number: number }
+        Returns: string
+      }
+      fn_can_activate_year: { Args: { p_year_id: string }; Returns: boolean }
+      fn_can_assign_teachers: { Args: { p_year_id: string }; Returns: boolean }
+      fn_can_create_grades: { Args: { p_year_id: string }; Returns: boolean }
+      fn_can_create_sections: { Args: { p_year_id: string }; Returns: boolean }
+      fn_can_create_terms: { Args: { p_year_id: string }; Returns: boolean }
+      fn_can_open_registration: {
+        Args: { p_year_id: string }
+        Returns: boolean
+      }
+      fn_can_register_students: {
+        Args: { p_year_id: string }
+        Returns: boolean
+      }
+      fn_get_setup_status: { Args: { p_year_id: string }; Returns: Json }
       generate_staff_id: { Args: never; Returns: string }
       generate_student_id: { Args: never; Returns: string }
       seed_default_subjects: { Args: never; Returns: Json }
@@ -719,8 +778,14 @@ export type Database = {
         Args: { p_dry_run?: boolean; p_level: string }
         Returns: Json
       }
-      set_current_academic_year: {
-        Args: { p_year_id: string }
+      transition_academic_year_status:
+        | {
+            Args: { p_new_status: string; p_year_id: string }
+            Returns: undefined
+          }
+        | { Args: { pnewstatus: string; pyearid: string }; Returns: undefined }
+      transition_term_status: {
+        Args: { p_new_status: string; p_term_id: string }
         Returns: undefined
       }
     }

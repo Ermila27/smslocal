@@ -16,9 +16,12 @@ export const queryKeys = {
     years: ['academic', 'years'] as const,
     terms: (yearId: string) => ['academic', 'terms', yearId] as const,
     grades: ['academic', 'grades'] as const,
+    gradesWithSubjects: ['academic', 'gradesWithSubjects'] as const,
     sections: (gradeId: string) => ['academic', 'sections', gradeId] as const,
     subjects: ['academic', 'subjects'] as const,
     gradeSubjects: (gradeId: string) => ['academic', 'gradeSubjects', gradeId] as const,
     gradeSubjectsByGrades: (gradeIds: string[]) => ['academic', 'gradeSubjectsByGrades', [...gradeIds].sort()] as const,
+    setup: () => ['academic', 'setup'] as const,
+    currentYear: ['academic', 'currentYear'] as const,
   },
 } as const;

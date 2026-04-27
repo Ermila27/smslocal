@@ -9,7 +9,7 @@ import {
   deactivateStaffAction,
 } from '@/modules/staff/actions/staff.actions';
 import type { StaffRow } from '@/modules/staff/types/staff.types';
-import { queryKeys } from '@/shared/lib/query-keys';
+import { queryKeys } from '@/lib/query-keys';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Dialog } from '@/shared/components/ui/dialog';
@@ -101,9 +101,6 @@ export default function StaffManagementPage() {
         toast.error(result.error?.message || 'Failed to create staff');
       }
     },
-    onError: () => {
-      toast.error('An unexpected error occurred');
-    },
   });
 
   const deactivateMutation = useMutation({
@@ -115,9 +112,6 @@ export default function StaffManagementPage() {
       } else {
         toast.error(result.error?.message || 'Failed to deactivate staff');
       }
-    },
-    onError: () => {
-      toast.error('An unexpected error occurred');
     },
   });
 

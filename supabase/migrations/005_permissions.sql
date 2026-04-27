@@ -1,45 +1,126 @@
--- =========================================
--- 002_permissions_phase1_simple.sql
--- Simple & Safe Permissions for Phase 1
--- All RLS disabled + full access for authenticated users
--- =========================================
+-- 005_permissions.sql: Grants for anon/authenticated
+SET search_path TO public;
 
--- 1. Grant basic schema access
+REVOKE USAGE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO authenticated;
 GRANT USAGE ON SCHEMA public TO anon;
+GRANT USAGE ON SCHEMA public TO service_role;
 
--- 2. Give full access to authenticated users (this is what you need)
-GRANT ALL ON ALL TABLES IN SCHEMA public TO authenticated;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO authenticated;
-GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
+-- Function grants
+GRANT ALL ON FUNCTION activate_academic_year(uuid) TO anon;
+GRANT ALL ON FUNCTION activate_academic_year(uuid) TO authenticated;
+GRANT ALL ON FUNCTION activate_academic_year(uuid) TO service_role;
 
--- 3. Minimal read access for anon (safe default)
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO anon;
+GRANT ALL ON FUNCTION create_term(uuid, integer) TO anon;
+GRANT ALL ON FUNCTION create_term(uuid, integer) TO authenticated;
+GRANT ALL ON FUNCTION create_term(uuid, integer) TO service_role;
 
--- 4. Set default privileges for any future tables
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-GRANT ALL ON TABLES TO authenticated;
+GRANT ALL ON FUNCTION transition_academic_year_status(uuid, varchar) TO anon;
+GRANT ALL ON FUNCTION transition_academic_year_status(uuid, varchar) TO authenticated;
+GRANT ALL ON FUNCTION transition_academic_year_status(uuid, varchar) TO service_role;
 
-ALTER DEFAULT PRIVILEGES IN SCHEMA public
-GRANT SELECT ON TABLES TO anon;
+GRANT ALL ON FUNCTION transition_term_status(uuid, varchar) TO anon;
+GRANT ALL ON FUNCTION transition_term_status(uuid, varchar) TO authenticated;
+GRANT ALL ON FUNCTION transition_term_status(uuid, varchar) TO service_role;
 
--- 5. DISABLE RLS on ALL tables (consistent - no mix)
-ALTER TABLE staff DISABLE ROW LEVEL SECURITY;
-ALTER TABLE students DISABLE ROW LEVEL SECURITY;
-ALTER TABLE academic_years DISABLE ROW LEVEL SECURITY;
-ALTER TABLE terms DISABLE ROW LEVEL SECURITY;
-ALTER TABLE grades DISABLE ROW LEVEL SECURITY;
-ALTER TABLE sections DISABLE ROW LEVEL SECURITY;
-ALTER TABLE subjects DISABLE ROW LEVEL SECURITY;
-ALTER TABLE assessment_schemes DISABLE ROW LEVEL SECURITY;
-ALTER TABLE assessment_components DISABLE ROW LEVEL SECURITY;
-ALTER TABLE grade_subject_schemes DISABLE ROW LEVEL SECURITY;
-ALTER TABLE enrollments DISABLE ROW LEVEL SECURITY;
-ALTER TABLE assignments DISABLE ROW LEVEL SECURITY;
-ALTER TABLE marks DISABLE ROW LEVEL SECURITY;
-ALTER TABLE id_counters DISABLE ROW LEVEL SECURITY;   -- important for your new ID generator
+GRANT ALL ON FUNCTION generate_staff_id() TO anon;
+GRANT ALL ON FUNCTION generate_staff_id() TO authenticated;
+GRANT ALL ON FUNCTION generate_staff_id() TO service_role;
 
--- 6. Make sure service_role has full access (used by your admin actions)
-GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
-GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO service_role;
+GRANT ALL ON FUNCTION generate_student_id() TO anon;
+GRANT ALL ON FUNCTION generate_student_id() TO authenticated;
+GRANT ALL ON FUNCTION generate_student_id() TO service_role;
+
+GRANT ALL ON FUNCTION set_updated_at() TO anon;
+GRANT ALL ON FUNCTION set_updated_at() TO authenticated;
+GRANT ALL ON FUNCTION set_updated_at() TO service_role;
+
+GRANT ALL ON FUNCTION validate_mark_score() TO anon;
+GRANT ALL ON FUNCTION validate_mark_score() TO authenticated;
+GRANT ALL ON FUNCTION validate_mark_score() TO service_role;
+
+-- Table grants
+GRANT ALL ON TABLE academic_years TO anon;
+GRANT ALL ON TABLE academic_years TO authenticated;
+GRANT ALL ON TABLE academic_years TO service_role;
+
+GRANT ALL ON TABLE terms TO anon;
+GRANT ALL ON TABLE terms TO authenticated;
+GRANT ALL ON TABLE terms TO service_role;
+
+GRANT ALL ON TABLE assessment_components TO anon;
+GRANT ALL ON TABLE assessment_components TO authenticated;
+GRANT ALL ON TABLE assessment_components TO service_role;
+
+GRANT ALL ON TABLE assessment_schemes TO anon;
+GRANT ALL ON TABLE assessment_schemes TO authenticated;
+GRANT ALL ON TABLE assessment_schemes TO service_role;
+
+GRANT ALL ON TABLE assignments TO anon;
+GRANT ALL ON TABLE assignments TO authenticated;
+GRANT ALL ON TABLE assignments TO service_role;
+
+GRANT ALL ON TABLE enrollments TO anon;
+GRANT ALL ON TABLE enrollments TO authenticated;
+GRANT ALL ON TABLE enrollments TO service_role;
+
+GRANT ALL ON TABLE grade_subject_schemes TO anon;
+GRANT ALL ON TABLE grade_subject_schemes TO authenticated;
+GRANT ALL ON TABLE grade_subject_schemes TO service_role;
+
+GRANT ALL ON TABLE grades TO anon;
+GRANT ALL ON TABLE grades TO authenticated;
+GRANT ALL ON TABLE grades TO service_role;
+
+GRANT ALL ON TABLE guardians TO anon;
+GRANT ALL ON TABLE guardians TO authenticated;
+GRANT ALL ON TABLE guardians TO service_role;
+
+GRANT ALL ON TABLE id_counters TO anon;
+GRANT ALL ON TABLE id_counters TO authenticated;
+GRANT ALL ON TABLE id_counters TO service_role;
+
+GRANT ALL ON TABLE marks TO anon;
+GRANT ALL ON TABLE marks TO authenticated;
+GRANT ALL ON TABLE marks TO service_role;
+
+GRANT ALL ON TABLE sections TO anon;
+GRANT ALL ON TABLE sections TO authenticated;
+GRANT ALL ON TABLE sections TO service_role;
+
+GRANT ALL ON TABLE staff TO anon;
+GRANT ALL ON TABLE staff TO authenticated;
+GRANT ALL ON TABLE staff TO service_role;
+
+GRANT ALL ON TABLE student_guardians TO anon;
+GRANT ALL ON TABLE student_guardians TO authenticated;
+GRANT ALL ON TABLE student_guardians TO service_role;
+
+GRANT ALL ON TABLE students TO anon;
+GRANT ALL ON TABLE students TO authenticated;
+GRANT ALL ON TABLE students TO service_role;
+
+GRANT ALL ON TABLE subjects TO anon;
+GRANT ALL ON TABLE subjects TO authenticated;
+GRANT ALL ON TABLE subjects TO service_role;
+
+GRANT ALL ON TABLE academic_years_with_stats TO anon;
+GRANT ALL ON TABLE academic_years_with_stats TO authenticated;
+GRANT ALL ON TABLE academic_years_with_stats TO service_role;
+
+GRANT ALL ON TABLE section_status_summary TO anon;
+GRANT ALL ON TABLE section_status_summary TO authenticated;
+GRANT ALL ON TABLE section_status_summary TO service_role;
+
+-- Default privileges
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO service_role;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON FUNCTIONS TO service_role;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO authenticated;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO service_role;

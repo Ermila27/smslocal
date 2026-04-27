@@ -60,7 +60,7 @@ export async function getAssessmentSchemeByIdAction(schemeId: string): Promise<A
   }
 }
 
-export async function getAssessmentSchemeWithComponentsAction(schemeId: string): Promise<ActionResult<{ scheme: AssessmentSchemeWithStats | null; components: SchemeComponent[]; currentTotal: number; remainingWeight: number }>> {
+export async function getAssessmentSchemeWithComponentsAction(schemeId: string): Promise<ActionResult<{ scheme: AssessmentSchemeWithStats | null; components: SchemeComponent[]; currentTotal: number; remainingWeight: number; isLocked: boolean; }>> {
   try {
     const result = await service.getSchemeWithComponents(schemeId);
     return { success: true, data: result };

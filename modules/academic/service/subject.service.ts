@@ -57,7 +57,7 @@ export class SubjectService {
         const subject = await this.repository.createSubject({
           name: template.name,
           code: template.code,
-          category: template.category,
+          category: template.category as 'languages' | 'sciences' | 'mathematics' | 'social_sciences' | 'arts' | 'technical' | 'other',
           is_core: template.is_core,
         });
         result.created.push(subject);
@@ -117,17 +117,19 @@ export class SubjectService {
   // ====================== Grade-Subject Linking ======================
 
   async linkGradeSubject(dto: LinkGradeSubjectDto): Promise<GradeWithSubjects> {
-    subjectValidation.linkGradeSubject.parse(dto);
+    const validated = subjectValidation.linkGradeSubject.parse(dto);
 
-    // Check if already linked
-    const existing = await this.repository.getGradeSubjectScheme(dto.grade_id, dto.subject_id);
-    if (existing) {
-      throw new Error('This subject is already linked to this grade');
+    if (!validated.scheme_id) {
+      const defaultScheme = await this.repository.getDefaultScheme();
+      if (!defaultScheme) {
+        throw new Error('No assessment scheme available. Please create one first.');
+      }
+      validated.scheme_id = defaultScheme.id;
     }
 
-    await this.repository.linkGradeSubject(dto);
+    await this.repository.linkGradeSubject(validated);
 
-    const result = await this.repository.getGradeWithSubjects(dto.grade_id);
+    const result = await this.repository.getGradeWithSubjects(validated.grade_id);
     if (!result) {
       throw new Error('Failed to fetch updated grade');
     }
@@ -146,6 +148,15 @@ export class SubjectService {
     }
 
     return result;
+  }
+
+  async updateGradeSubjectScheme(
+    gradeId: string,
+    subjectId: string,
+    newSchemeId: string,
+    options?: { skipMarksCheck?: boolean }
+  ): Promise<{ updated: boolean; warnings?: string[] }> {
+    return this.repository.updateGradeSubjectScheme(gradeId, subjectId, newSchemeId, options);
   }
 
   /**
@@ -172,19 +183,23 @@ export class SubjectService {
 
       let subject = await this.repository.getSubjectByName(subjectTemplate.name);
       if (!subject) {
-        // Create the subject
         subject = await this.repository.createSubject({
           name: subjectTemplate.name,
           code: subjectTemplate.code,
-          category: subjectTemplate.category,
+          category: subjectTemplate.category as 'languages' | 'sciences' | 'mathematics' | 'social_sciences' | 'arts' | 'technical' | 'other',
           is_core: subjectTemplate.is_core,
         });
       }
       subjectIds.push(subject.id);
     }
 
-    // Now link subjects to grade
-    const linkResult = await this.repository.batchLinkSubjects(gradeId, subjectIds);
+    // Now link subjects to grade with default scheme
+    const defaultScheme = await this.repository.getDefaultScheme();
+    if (!defaultScheme) {
+      throw new Error('No assessment scheme available. Please create one first in Academic > Assessments > Schemes');
+    }
+    
+    const linkResult = await this.repository.batchLinkSubjects(gradeId, subjectIds, defaultScheme.id);
 
     const grade = await this.repository.getGradeWithSubjects(gradeId);
     if (!grade) {
@@ -208,5 +223,9 @@ export class SubjectService {
     const linkedIds = new Set(linkedSubjects.map(s => s.id));
 
     return allActiveSubjects.filter(s => !linkedIds.has(s.id));
+  }
+
+  async getGradeSubjectDetails(gradeId: string): Promise<any[]> {
+    return this.repository.getGradeSubjectDetails(gradeId);
   }
 }

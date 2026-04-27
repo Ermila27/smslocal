@@ -19,6 +19,13 @@ export const EDUCATION_LEVELS = {
 
 export type EducationLevel = keyof typeof EDUCATION_LEVELS;
 
+// ==================== Grade Name ====================
+const gradeName = z
+  .string()
+  .min(1, "Grade name is required")
+  .max(50, "Grade name must be 50 characters or less")
+  .trim();
+
 // ==================== Ethiopian Grade Templates ====================
 export const ETHIOPIAN_GRADE_TEMPLATES = {
   'all': [
@@ -104,48 +111,34 @@ export function getDisplayOrder(levelName: string): number {
 }
 
 // ==================== Helper Functions ====================
-const getCurrentYear = () => new Date().getFullYear();
 
-const academicYearLabel = z
-  .string()
-  .trim()
-  .regex(/^\d{4}\/\d{4}$/, "Format must be YYYY/YYYY (e.g. 2026/2027)")
-  .refine((val) => {
-    const [start, end] = val.split('/').map(Number);
-    return end === start + 1;
-  }, {
-    message: "End year must be exactly one year after start year",
-  })
-  .refine((val) => {
-    const [start] = val.split('/').map(Number);
-    const currentYear = getCurrentYear();
 
-    const MIN_YEAR = currentYear - 1;
-    const MAX_YEAR = currentYear + 2;
 
-    return start >= MIN_YEAR && start <= MAX_YEAR;
-  }, {
-    message: "Academic year must be within allowed range (previous, current, or next 2 years)",
-  });
-// ==================== Grade Validation ====================
-const gradeName = z
-  .string()
-  .trim()
-  .min(2, "Grade name must be at least 2 characters")
-  .max(30, "Grade name is too long")
-  .refine((val) => /^[A-Za-z0-9\s\-]+$/.test(val), {
-    message: "Grade name can only contain letters, numbers, spaces, and hyphens",
-  });
+
 
 export const academicValidation = {
   // ====================== Academic Year (Yearly Setup) ======================
-  createAcademicYear: z.object({
-    label: academicYearLabel,
+ createAcademicYear: z.object({
+    label: z
+      .string()
+      .trim()
+      .regex(/^\d{4}\/\d{4}$/, "Academic year must be in format YYYY/YYYY (e.g. 2026/2027)")
+      .refine((val) => {
+        const [start, end] = val.split('/').map(Number);
+        return end === start + 1;
+      }, {
+        message: "End year must be exactly one year after start year (e.g. 2026/2027)",
+      }),
   }),
 
   setCurrentAcademicYear: z.object({
     year_id: z.string().uuid("Invalid academic year ID"),
   }),
+
+  transitionAcademicYearStatus: z.object({
+    year_id: z.string().uuid("Invalid academic year ID"),
+    new_status: z.enum(['PLANNING', 'REGISTRATION', 'ACTIVE', 'FINALIZED', 'ARCHIVED']),
+  }), 
 
   // ====================== Grades (Infrequent Setup) ======================
   createGrade: z.object({

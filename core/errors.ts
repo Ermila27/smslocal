@@ -5,6 +5,7 @@ export type ErrorCode =
   | 'CONFLICT'           // Duplicate/uniqueness violations
   | 'FORBIDDEN'          // Permission denied
   | 'BUSINESS_RULE'      // Domain rule violations
+  | 'DEPENDENCY_MISSING' // Required data not present
   | 'UNAUTHORIZED'       // Authentication required
   | 'INTERNAL_ERROR';    // Unexpected server errors
 
@@ -51,7 +52,7 @@ export const handleError = (error: unknown): AppErrorResult => {
       };
     }
 
-    if (msg.includes('duplicate key') || msg.includes('unique constraint') || msg.includes('already exists')) {
+    if (msg.includes('duplicate key') || msg.includes('unique constraint') || msg.includes('already exists') || msg.includes('already linked')) {
       return {
         code: 'CONFLICT',
         message: 'This record already exists. Please use a different name.',
@@ -112,4 +113,14 @@ export const createError = {
 
   internal: (message: string = 'An unexpected error occurred') =>
     new AppError(message, 'INTERNAL_ERROR', message),
+};
+
+export const DEPENDENCY_ERRORS = {
+  MISSING_ACADEMIC_SETUP: (missing: string[]) =>
+    new AppError(
+      `Missing required academic setup: ${missing.join(', ')}`,
+      'DEPENDENCY_MISSING',
+      `Please complete the following setup first: ${missing.join(', ')}`,
+      { missing }
+    ),
 };

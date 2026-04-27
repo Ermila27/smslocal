@@ -24,7 +24,7 @@ const NAVIGATION: Record<string, NavItem[]> = {
     { name: 'Staff', href: '/admin/staff', icon: Users },
     { name: 'Students', href: '/admin/students', icon: GraduationCap },
     { name: 'Academic', href: '/admin/academic', icon: BookOpen },
-    { name: 'Reports', href: '/admin/reports', icon: FileText },
+    // { name: 'Reports', href: '/admin/reports', icon: FileText },
     { name: 'Settings', href: '/admin/settings', icon: Settings },
   ],
 };

@@ -362,3 +362,224 @@ transferred → left school
 archived → finished (Grade 12 or no longer active but kept for history)
 
 👉 You don’t need “graduated” label, but you DO need end-of-life state
+
+
+
+--------------------===============
+get single file 
+
+How to do it yourself in the future
+Whenever you want to pull a fresh snapshot of your production schema into a single file, run this exact command from your project's root folder:
+
+bash
+npx --yes supabase db dump --linked --schema public -f supabase/schema_snapshot.sql
+If you ever get an ENOTEMPTY error doing this, it means your cache is jammed. You can clear your entire npx cache by running this once:
+
+bash
+rm -rf ~/.npm/_npx/
+Then run the dump command again.
+
+
+1. Data Entry Lock (Most Critical)
+CHECK: marks table for assignment_id
+IF marks exist → BLOCK with message:
+"SCHEMA_LOCKED: This subject already has X mark(s) entered. 
+Changing the schema would invalidate existing data. 
+To proceed, delete all marks for this subject first."
+2. Term Status Validation
+CHECK: assignments table → join with terms
+FOR each assignment:
+  IF term.status === 'closed' → BLOCK with:
+"TERM_CLOSED: Cannot change schema. Marks have been 
+recorded for Term X which is closed. Schema changes 
+are only allowed for upcoming or active terms."
+3. Stream Compatibility Warning (Informational)
+IF subject.stream_type === 'natural':
+  WARN: "This subject is Natural Sciences, but the 
+  selected scheme may not be Science-compatible."
+IF subject.stream_type === 'social':
+  WARN: "This subject is Social Sciences, but the 
+  selected scheme may not be Social-compatible."
+Architecture Flow
+┌──────────────────────────────────────────────────────────────┐
+│ UI: User clicks "Update Scheme"                            │
+└───────────────────────┬──────────────────────────────────────┘
+                      ↓
+┌──────────────────────────────────────────────────────────────┐
+│ Action: updateGradeSubjectSchemeAction                     │
+│   ├─ Calls service                                         │
+│   └─ Handles BUSINESS_RULE errors specially              │
+└───────────────────────┬──────────────────────────────────────┘
+                      ↓
+┌──────────────────────────────────────────────────────────────┐
+│ Service: updateGradeSubjectScheme                          │
+│   └─ Calls repository with options                          │
+└───────────────────────┬──────────────────────────────────────┘
+                      ↓
+┌──────────────────────────────────────────────────────────────┐
+│ Repository: updateGradeSubjectScheme                         │
+│   ├─ 1. Check if marks exist → LOCK if true               │
+│   ├─ 2. Check term status → LOCK if closed                 │
+│   ├─ 3. Check stream compatibility → WARN if mismatch        │
+│   └─ 4. Update scheme_id if all passed                     │
+└──────────────────────────────────────────────────────────────┘
+UI Shows Clear Rules
+The modal now displays:
+- Important Rules panel explaining the constraints
+- Current scheme name (if exists)
+- Clear error messages when blocked
+- Loading state during update
+Security
+- ❌ Cannot change schema if ANY mark entered
+- ❌ Cannot change schema for closed term
+- ⚠️ Warning for stream mismatch
+- ✅ Allowed for upcom
+
+
+
+What Was Created
+1. State Types (modules/academic/types/state.types.ts)
+- SetupPhase: ZERO_STATE | FOUNDATION | INTAKE | OPERATIONS
+- SetupStepStatus: locked | available | in_progress | completed
+- Complete SetupStepsConfig with 13 steps across all phases
+- PhaseConfig with labels, descriptions, and color schemes
+2. Launch Center Store (modules/launch-center/store/launch-center.store.ts)
+- Zustand store with full phase/step tracking
+- Methods: getStepStatus(), canAccessStep(), getCurrentPhase(), getPhaseProgress()
+- Navigation guards: getNavigationGuard() for route protection
+- State-aware validation: canOpenRegistration(), canActivateYear()
+3. Professional ERP UI (shared/components/launch-center-client.tsx)
+- Zero State View: Shows welcome screen when no academic year exists
+- Phase Header: Displays progress with circular progress indicator
+- Step Cards: Color-coded by status (completed=green, available=amber, locked=gray)
+- Phase Transition Buttons: "Open Registration" / "Activate School Year" with gradients
+4. State-Driven Sidebar (shared/components/layout/state-driven-sidebar.tsx)
+- Navigation items show lock icons when phase-restricted
+- Toast notifications when clicking locked items
+- PhaseStatusBadge component showing current phase
+5. Navigation Guards (shared/components/navigation-guard.tsx)
+- NavigationGuard: Component that blocks restricted routes
+- useRouteGuard: Hook for programmatic route checking
+- PhaseGate: Component wrapper for phase-restricted content
+Architecture Flow
+Admin Page → getAcademicSetupStatusAction() → Initial Data
+     ↓
+LaunchCenterClient → useLaunchCenterStore → State Populated
+     ↓
+LaunchCenterView → PhaseHeader + StepCards (based on phase)
+     ↓
+Sidebar → StateDrivenSidebar → Locked/Available nav items
+
+
+
+
+
+
+
+
+
+
+
+============================
+
+-- 1. Ensure the table exists or clean up if needed
+-- TRUNCATE subjects; -- Optional: use only if you want to clear the table first
+
+INSERT INTO subjects (name, code, category, is_core) VALUES
+  -- LANGUAGES (Core)
+  ('English', 'ENG', 'languages', true),
+  ('Amharic', 'AMH', 'languages', true),
+  ('Mother Tongue', 'MT', 'languages', true), -- Generic for regional languages
+  ('Arabic', 'ARB', 'languages', false),
+  ('French', 'FRN', 'languages', false),
+
+  -- MATHEMATICS & SCIENCES (Primary/Middle)
+  ('Mathematics', 'MATH', 'mathematics', true),
+  ('Environmental Science', 'ES', 'sciences', true), -- Lower Primary
+  ('Integrated Science', 'IS', 'sciences', true),    -- Primary
+  ('General Science', 'GS', 'sciences', true),      -- Middle School (G7-8)
+
+  -- SCIENCES (Secondary G9-12)
+  ('Physics', 'PHYS', 'sciences', true),
+  ('Chemistry', 'CHEM', 'sciences', true),
+  ('Biology', 'BIOL', 'sciences', true),
+  ('Agriculture', 'AGRI', 'sciences', false),
+
+  -- SOCIAL SCIENCES & CITIZENSHIP
+  ('Social Studies', 'SS', 'social_sciences', true),
+  ('Citizenship Education', 'CIT', 'social_sciences', true), -- New Curriculum Standard
+  ('History', 'HIST', 'social_sciences', true),
+  ('Geography', 'GEOG', 'social_sciences', true),
+  ('Economics', 'ECON', 'social_sciences', false),
+
+  -- TECHNICAL & ICT
+  ('Information Technology', 'ICT', 'technical', true),
+  ('Career and Technique', 'CAT', 'technical', true), -- New Curriculum G1-8
+  ('General Business', 'GBUS', 'technical', false),
+
+  -- ARTS & PHYSICAL EDUCATION
+  ('Performing & Visual Arts', 'PVA', 'arts', true), -- New Curriculum Standard
+  ('Physical Education', 'HPE', 'other', true)      -- Health & PE
+
+ON CONFLICT (name) DO NOTHING;
+
+-- Verification query to see what was added
+SELECT * FROM subjects ORDER BY category, name;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+Full Architectural Explanation: Enterprise Store & Data Flow
+Problem Statement (Before)
+Your system had 3 critical issues:
+1. State Fragmentation - Data scattered across multiple Zustand fields (setupStatus, viewingSetupStatus, systemStats, etc.)
+2. Hydration Chaos - No clear "bootstrap" pattern; components checked different fields
+3. Data Flow Opacity - Guidance engine received wrong inputs due to broken store → UI path
+---
+Solution: Clean Data Flow Architecture
+┌─────────────────────────────────────────────────────────────────┐
+│                        SERVER (API)                              │
+│  getAcademicSetupStatusAction()                                  │
+│  - Queries DB: grades, subjects, schemes, terms, mappings       │
+│  - Returns: { allYears, workingYear, stats: {...counts} }       │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                    LAYOUT HYDRATION                             │
+│  InitialDataFetcher (client-side)                               │
+│  - Calls API once on first load                                 │
+│  - Calls store.hydrateBootstrap(data)                           │
+└─────────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                    ZUSTAND STORE                                │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ BOOTSTRAP LAYER (set ONCE)                                │  │
+│  │ - isHydrated: boolean                                     │  │
+│  │ - allYears: AcademicYear[]                                │  │
+│  │ - workingYear: AcademicYear | null                       │  │
+│  │ - globalCounts: { gradesCount, subjectsCount, ... }       │  │
+│  └──────────────────────────────────────────────────────────┘  │
+│  ┌──────────────────────────────────────────────────────────┐  │
+│  │ VIEWING CONTEXT (year switching)                          │  │
+│  │ - viewingYear: AcademicYear | null                        │  │
+│  │ - viewingCounts: { termsCount, mappingsCount, ... }       │  │
+│  │ - yearDetailsCache: Record

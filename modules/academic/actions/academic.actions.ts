@@ -14,10 +14,7 @@ import type {
   UpdateGradeDto,
   ToggleGradeStatusDto,
   CreateSectionDto,
-  CreateSubjectDto,
-  UpdateSubjectDto,
-  AssignSubjectsToGradeDto,
-} from '../types/academic.types';
+} from '../types';
 
 const repository = new AcademicRepository();
 const service = new AcademicService(repository);
@@ -31,6 +28,8 @@ export type ActionResult<T = unknown> = {
 
 export type SeedLevel = 'kindergarten' | 'primary' | 'middle' | 'highschool' | 'kg-to-8' | 'all';
 
+// Subject and Grade Subject actions are in subject.actions.ts
+
 interface SeedResult {
   level: string;
   total_created: number;
@@ -43,7 +42,7 @@ interface SeedResult {
 export async function getSeedPreviewAction(level: SeedLevel): Promise<ActionResult> {
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.rpc('seed_grade_level', {
+    const { data, error } = await supabase.rpc('seed_grade_level' as any, {
       p_level: level,
       p_dry_run: true,
     });
@@ -59,7 +58,7 @@ export async function getSeedPreviewAction(level: SeedLevel): Promise<ActionResu
 export async function seedGradeLevelAction(level: SeedLevel): Promise<ActionResult> {
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.rpc('seed_grade_level', {
+    const { data, error } = await supabase.rpc('seed_grade_level' as any, {
       p_level: level,
       p_dry_run: false,
     });
@@ -120,6 +119,21 @@ export async function getAllGradesAction(): Promise<ActionResult> {
   }
 }
 
+export async function getGradeAction(gradeId: string): Promise<ActionResult> {
+  try {
+    const grade = await service.getGradeById(gradeId);
+    if (!grade) {
+      return { success: false, error: { code: 'NOT_FOUND', message: 'Grade not found' } };
+    }
+    return { success: true, data: grade };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: handleError(error)
+    };
+  }
+}
+
 export async function getGradesWithStatsAction(): Promise<ActionResult> {
   try {
     const grades = await service.getGradesWithStats();
@@ -142,8 +156,8 @@ export async function getSectionsByGradeAction(gradeId: string): Promise<ActionR
       error: handleError(error) 
     };
   }
-}
-
+}                             
+ 
 
 // ====================== WRITE ACTIONS ======================
 
@@ -166,20 +180,16 @@ export async function createAcademicYearAction(formData: CreateAcademicYearDto):
   }
 }
 
-export async function setCurrentAcademicYearAction(input: { year_id: string }): Promise<ActionResult> {
+export async function activateAcademicYearAction(input: { year_id: string }): Promise<ActionResult> {
   try {
     const validated = academicValidation.setCurrentAcademicYear.parse(input);
 
-    const result = await service.setCurrentAcademicYear(validated.year_id);
+    const result = await service.activateAcademicYear(validated.year_id);
 
     return {
       success: true,
-      data: result,
-      message: `Academic year "${result.newYear.label}" is now the current year.${
-        result.previousYear
-          ? ` Previous year "${result.previousYear.label}" has been deactivated.`
-          : ''
-      }`,
+      data: result.activated,
+      message: `Academic year "${result.activated.label}" is now active`,
     };
   } catch (error: unknown) {
     return {
@@ -189,7 +199,203 @@ export async function setCurrentAcademicYearAction(input: { year_id: string }): 
   }
 }
 
+export async function transitionAcademicYearStatusAction(input: {
+  year_id: string;
+  new_status: 'PLANNING' | 'REGISTRATION' | 'ACTIVE' | 'FINALIZED' | 'ARCHIVED';
+}): Promise<ActionResult> {
+  try {
+    academicValidation.transitionAcademicYearStatus.parse(input);
+    const result = await service.transitionAcademicYearStatus(input.year_id, input.new_status);
+
+    return {
+      success: true,
+      data: result,
+      message: `Academic year transitioned to ${input.new_status}`,
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: handleError(error),
+    };
+  }
+}
+
+// ====================== STATE-DRIVEN ACTIONS ======================
+
+/**
+ * NEW RETURN TYPE:
+ * {
+ *   workingYear: { id, label, status, is_current } | null,
+ *   activeYear: { id, label } | null,
+ *   allYears: [...],
+ *   stats: { termsCount, gradesCount, subjectsCount, schemesCount, mappingsCount },
+ *   flags: { hasTerms, hasGrades, hasSubjects, hasSchemes, hasMappings, canOpenRegistration, canActivate },
+ *   missing: string[]
+ * }
+ */
+export async function getAcademicSetupStatusAction(selectedYearId?: string): Promise<ActionResult> {
+  try {
+    const supabase = await createSupabaseServerClient();
+    
+    const { data: allYearsData } = await supabase
+      .from('academic_years')
+      .select('id, label, status, is_current')
+      .order('created_at', { ascending: false });
+
+    const allYears = allYearsData ?? [];
+    
+    // 1. activeYear: the globally live year (status = ACTIVE)
+    const activeYear = allYears.find(y => y.status === 'ACTIVE') ?? null;
+
+    // 2. workingYear: selected OR is_current OR REGISTRATION OR PLANNING OR any year
+    const workingYear = selectedYearId
+      ? allYears.find(y => y.id === selectedYearId) ?? null
+      : allYears.find(y => y.is_current) ?? 
+        allYears.find(y => y.status === 'REGISTRATION') ?? 
+        allYears.find(y => y.status === 'PLANNING') ??
+        allYears.find(y => y.status === 'ACTIVE') ??  // fallback to ACTIVE
+        null;  // last resort: any year
+    
+    if (!workingYear) {
+      return { 
+        success: true,
+        data: {
+          workingYear: null,
+          activeYear: activeYear ? { id: activeYear.id, label: activeYear.label } : null,
+          allYears: allYears.map(y => ({ id: y.id, label: y.label, status: y.status, is_current: y.is_current })),
+          stats: { termsCount: 0, gradesCount: 0, subjectsCount: 0, schemesCount: 0, mappingsCount: 0 },
+          flags: { hasTerms: false, hasGrades: false, hasSubjects: false, hasSchemes: false, hasMappings: false, canOpenRegistration: false, canActivate: false },
+          missing: ['academic_year'],
+        },
+      };
+    }
+    
+    const yearId = workingYear.id;
+    
+    const [termsResult, gradesResult, subjectsResult, schemesResult, mappingsResult] = await Promise.all([
+      supabase.from('terms').select('id', { count: 'exact', head: true }).eq('academic_year_id', yearId),
+      supabase.from('grades').select('id', { count: 'exact', head: true }),
+      supabase.from('subjects').select('id', { count: 'exact', head: true }),
+      supabase.from('assessment_schemes').select('id', { count: 'exact', head: true }),
+      supabase.from('grade_subject_schemes').select('id', { count: 'exact', head: true }),
+    ]);
+    
+    const termsCount = termsResult.count ?? 0;
+    const gradesCount = gradesResult.count ?? 0;
+    const subjectsCount = subjectsResult.count ?? 0;
+    const schemesCount = schemesResult.count ?? 0;
+    const mappingsCount = mappingsResult.count ?? 0;
+    
+    const hasTerms = termsCount >= 1;
+    const hasGrades = gradesCount >= 1;
+    const hasSubjects = subjectsCount >= 1;
+    const hasSchemes = schemesCount >= 1;
+    const hasMappings = mappingsCount >= 1;
+    
+    // canOpenRegistration: PLANNING + hasTerms + hasGrades
+    const canOpenRegistration = workingYear.status === 'PLANNING' && hasTerms && hasGrades;
+    // canActivate: REGISTRATION + foundation complete
+    const canActivate = workingYear.status === 'REGISTRATION' && hasGrades && hasSubjects && hasSchemes && hasMappings;
+    
+    const missing: string[] = [];
+    if (!hasTerms) missing.push('terms');
+    if (!hasGrades) missing.push('grades');
+    if (!hasSubjects) missing.push('subjects');
+    if (!hasSchemes) missing.push('assessment_schemes');
+    if (!hasMappings) missing.push('assessment_mapping');
+    
+    return {
+      success: true,
+      data: {
+        workingYear: { id: workingYear.id, label: workingYear.label, status: workingYear.status, is_current: workingYear.is_current },
+        activeYear: activeYear ? { id: activeYear.id, label: activeYear.label } : null,
+        allYears: allYears.map(y => ({ id: y.id, label: y.label, status: y.status, is_current: y.is_current })),
+        stats: { termsCount, gradesCount, subjectsCount, schemesCount, mappingsCount },
+        flags: { hasTerms, hasGrades, hasSubjects, hasSchemes, hasMappings, canOpenRegistration, canActivate },
+        missing,
+      },
+};
+  } catch (error: unknown) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+/**
+ * Year-context-aware version: loads setup status for a specific year.
+ * Used by YearContextSwitcher when admin selects a different year to inspect.
+ */
+export async function getSetupStatusForYearAction(yearId: string): Promise<ActionResult> {
+  try {
+    const supabase = await createSupabaseServerClient();
+
+    // Get the specific year
+    const { data: yearData, error: yearError } = await supabase
+      .from('academic_years')
+      .select('id, label, status, is_current')
+      .eq('id', yearId)
+      .single();
+
+    if (yearError || !yearData) {
+      return { success: false, error: { code: 'NOT_FOUND', message: 'Academic year not found' } };
+    }
+
+    // Get all years to find active year
+    const { data: allYearsData } = await supabase
+      .from('academic_years')
+      .select('id, label, status, is_current')
+      .order('created_at', { ascending: false });
+
+    const allYears = allYearsData ?? [];
+    const activeYear = allYears.find(y => y.status === 'ACTIVE') ?? null;
+
+    const [termsResult, gradesResult, subjectsResult, schemesResult, mappingsResult] = await Promise.all([
+      supabase.from('terms').select('id', { count: 'exact', head: true }).eq('academic_year_id', yearId),
+      supabase.from('grades').select('id', { count: 'exact', head: true }),
+      supabase.from('subjects').select('id', { count: 'exact', head: true }),
+      supabase.from('assessment_schemes').select('id', { count: 'exact', head: true }),
+      supabase.from('grade_subject_schemes').select('id', { count: 'exact', head: true }),
+    ]);
+
+    const termsCount = termsResult.count ?? 0;
+    const gradesCount = gradesResult.count ?? 0;
+    const subjectsCount = subjectsResult.count ?? 0;
+    const schemesCount = schemesResult.count ?? 0;
+    const mappingsCount = mappingsResult.count ?? 0;
+
+    const hasTerms = termsCount >= 1;
+    const hasGrades = gradesCount >= 1;
+    const hasSubjects = subjectsCount >= 1;
+    const hasSchemes = schemesCount >= 1;
+    const hasMappings = mappingsCount >= 1;
+
+    const canOpenRegistration = yearData.status === 'PLANNING' && hasTerms && hasGrades;
+    const canActivate = yearData.status === 'REGISTRATION' && hasGrades && hasSubjects && hasSchemes && hasMappings;
+
+    const missing: string[] = [];
+    if (!hasTerms) missing.push('terms');
+    if (!hasGrades) missing.push('grades');
+    if (!hasSubjects) missing.push('subjects');
+    if (!hasSchemes) missing.push('assessment_schemes');
+    if (!hasMappings) missing.push('assessment_mapping');
+
+    return {
+      success: true,
+      data: {
+        workingYear: { id: yearData.id, label: yearData.label, status: yearData.status, is_current: yearData.is_current },
+        activeYear: activeYear ? { id: activeYear.id, label: activeYear.label } : null,
+        allYears: allYears.map(y => ({ id: y.id, label: y.label, status: y.status, is_current: y.is_current })),
+        stats: { termsCount, gradesCount, subjectsCount, schemesCount, mappingsCount },
+        flags: { hasTerms, hasGrades, hasSubjects, hasSchemes, hasMappings, canOpenRegistration, canActivate },
+        missing,
+      },
+    };
+  } catch (error: unknown) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
 // ====================== READ ACTIONS ======================
+
 
 export async function getAllAcademicYearsAction(): Promise<ActionResult> {
   try {
@@ -210,6 +416,22 @@ export async function getAllAcademicYearsAction(): Promise<ActionResult> {
 export async function getTermsByAcademicYearAction(academicYearId: string): Promise<ActionResult> {
   try {
     const data = await service.getTermsByAcademicYear(academicYearId);
+
+    return {
+      success: true,
+      data,
+    };
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: handleError(error),
+    };
+  }
+}
+
+export async function getAllTermsAction(): Promise<ActionResult> {
+  try {
+    const data = await service.getAllTerms();
 
     return {
       success: true,
@@ -262,13 +484,12 @@ export async function updateGradeAction(dto: UpdateGradeDto): Promise<ActionResu
 
 export async function toggleGradeStatusAction(dto: ToggleGradeStatusDto): Promise<ActionResult> {
   try {
-    const result = await service.toggleGradeStatus(dto);
-    const newStatus = result.grade.is_active ? 'activated' : 'deactivated';
+    const grade = await service.toggleGradeStatus(dto);
 
     return {
       success: true,
-      data: result,
-      message: `Grade "${result.grade.level_name}" has been ${newStatus}`,
+      data: grade,
+      message: `Grade status toggled`,
     };
   } catch (error: unknown) {
     return {
@@ -335,121 +556,11 @@ export async function updateTermStatusAction(dto: UpdateTermStatusDto): Promise<
 }
 
 // ====================== SUBJECT ACTIONS ======================
+// Subject and Grade Subject actions are in subject.actions.ts
+// They use SubjectService, not AcademicService
+// See re-exports in index.ts
 
-export async function getAllSubjectsAction(): Promise<ActionResult> {
-  try {
-    const subjects = await service.getSubjectsWithStats();
-    return { success: true, data: subjects };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function getActiveSubjectsAction(): Promise<ActionResult> {
-  try {
-    const subjects = await service.getActiveSubjects();
-    return { success: true, data: subjects };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function createSubjectAction(dto: CreateSubjectDto): Promise<ActionResult> {
-  try {
-    academicValidation.createSubject.parse(dto);
-    const result = await service.createSubject(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `Subject "${result.name}" created successfully`,
-    };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function updateSubjectAction(dto: UpdateSubjectDto): Promise<ActionResult> {
-  try {
-    academicValidation.updateSubject.parse(dto);
-    const result = await service.updateSubject(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `Subject "${result.name}" updated successfully`,
-    };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function toggleSubjectStatusAction(subjectId: string): Promise<ActionResult> {
-  try {
-    const result = await service.toggleSubjectStatus(subjectId);
-
-    return {
-      success: true,
-      data: result,
-      message: `Subject "${result.name}" is now ${result.is_active ? 'active' : 'inactive'}`,
-    };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-// ====================== GRADE SUBJECT ASSIGNMENT ACTIONS ======================
-
-export async function getSubjectsForGradeAction(gradeId: string, streamType?: 'natural' | 'social' | null): Promise<ActionResult> {
-  try {
-    const subjects = await service.getSubjectsForGrade(gradeId, streamType);
-    return { success: true, data: subjects };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function getGradeSubjectAssignmentsAction(gradeId: string): Promise<ActionResult> {
-  try {
-    const assignments = await service.getGradeSubjectWithDetails(gradeId);
-    return { success: true, data: assignments };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function getGradeSubjectsByGradesAction(gradeIds: string[]): Promise<ActionResult> {
-  try {
-    const assignments = await service.getGradeSubjectsWithDetailsByGrades(gradeIds);
-    return { success: true, data: assignments };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function assignSubjectsToGradeAction(dto: AssignSubjectsToGradeDto): Promise<ActionResult> {
-  try {
-    academicValidation.assignSubjectsToGrade.parse(dto);
-    const result = await service.assignSubjectsToGrade(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `${result.length} subject(s) assigned to grade`,
-    };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function removeGradeSubjectAction(assignmentId: string): Promise<ActionResult> {
-  try {
-    await service.removeGradeSubject(assignmentId);
-    return { success: true, message: 'Subject removed from grade' };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
+// ====================== ASSESSMENT SCHEMES ======================
 
 export async function getAssessmentSchemesAction(): Promise<ActionResult> {
   try {
@@ -466,3 +577,9 @@ export async function getAssessmentSchemesAction(): Promise<ActionResult> {
     return { success: false, error: handleError(error) };
   }
 }
+
+// ====================== SUBJECT & GRADE SUBJECT STUBS ======================
+// Re-export from subject.actions for compatibility
+
+// Subject actions are in subject.actions.ts
+// Import from '@/modules/academic/actions' or '@/modules/academic/actions/subject.actions'

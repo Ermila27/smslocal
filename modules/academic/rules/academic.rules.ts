@@ -15,8 +15,8 @@ export const AcademicRules = {
     if (!year) {
       throw createError.businessRule('No active academic year found. Please set one first.');
     }
-    if (!year.is_current) {
-      throw createError.businessRule('Operation is only allowed on the current academic year.');
+    if (year.status !== 'ACTIVE') {
+      throw createError.businessRule('Operation is only allowed on the active academic year.');
     }
   },
 
@@ -120,5 +120,200 @@ export const AcademicRules = {
 
   getAllowedTransitions(currentStatus: TermStatus): TermStatus[] {
     return VALID_TRANSITIONS[currentStatus];
+  },
+
+  // ============================================
+  // DEPENDENCY-BASED BLOCKING
+  // Rules for "warn" permission - check if item can be safely modified
+  // ============================================
+
+  /**
+   * Check if a scheme can be modified/deleted
+   * BLOCK if marks exist for this scheme
+   */
+  async canModifyScheme(
+    supabase: any,
+    schemeId: string
+  ): Promise<{ allowed: boolean; reason?: string }> {
+    const { data: marks } = await supabase
+      .from('marks')
+      .select('id')
+      .eq('component_id', schemeId)
+      .limit(1);
+    
+    if (marks && marks.length > 0) {
+      return {
+        allowed: false,
+        reason: 'Cannot modify scheme - marks have been recorded. Finalize the academic year first.',
+      };
+    }
+    return { allowed: true };
+  },
+
+  /**
+   * Check if a mapping (grade-subject-scheme) can be modified/deleted
+   * BLOCK if assignments exist for this mapping with recorded marks
+   */
+  async canModifyMapping(
+    supabase: any,
+    mappingId: string
+  ): Promise<{ allowed: boolean; reason?: string }> {
+    // Check if any assignment uses this mapping and has marks
+    const { data: assignments } = await supabase
+      .from('assignments')
+      .select('id, grade_subject_id')
+      .eq('grade_subject_id', mappingId);
+    
+    if (assignments && assignments.length > 0) {
+      const assignmentIds = assignments.map((a: any) => a.id);
+      
+      const { data: marks } = await supabase
+        .from('marks')
+        .select('id')
+        .in('assignment_id', assignmentIds)
+        .limit(1);
+      
+      if (marks && marks.length > 0) {
+        return {
+          allowed: false,
+          reason: 'Cannot modify mapping - teachers have recorded marks. Finalize the academic year first.',
+        };
+      }
+    }
+    return { allowed: true };
+  },
+
+  /**
+   * Check if a grade can be modified/deleted
+   * BLOCK if students are enrolled in sections of this grade for ACTIVE year
+   */
+  async canModifyGrade(
+    supabase: any,
+    gradeId: string
+  ): Promise<{ allowed: boolean; reason?: string }> {
+    // Check if there are active sections for this grade
+    const { data: sections } = await supabase
+      .from('sections')
+      .select('id')
+      .eq('grade_id', gradeId)
+      .eq('is_active', true);
+    
+    if (sections && sections.length > 0) {
+      // Check if any students enrolled in these sections for ACTIVE year
+      const sectionIds = sections.map((s: any) => s.id);
+      
+      const { data: enrollments } = await supabase
+        .from('enrollments')
+        .select('id')
+        .in('section_id', sectionIds)
+        .eq('status', 'Active')
+        .limit(1);
+      
+      if (enrollments && enrollments.length > 0) {
+        return {
+          allowed: false,
+          reason: 'Cannot modify grade - students are enrolled in active sections.',
+        };
+      }
+    }
+    return { allowed: true };
+  },
+
+  /**
+   * Check if a subject can be modified/deleted
+   * BLOCK if marks exist for this subject
+   */
+  async canModifySubject(
+    supabase: any,
+    subjectId: string
+  ): Promise<{ allowed: boolean; reason?: string }> {
+    // Check if subject is used in any mapping with marks
+    const { data: mappings } = await supabase
+      .from('grade_subject_schemes')
+      .select('id')
+      .eq('subject_id', subjectId);
+    
+    if (mappings && mappings.length > 0) {
+      const mappingIds = mappings.map((m: any) => m.id);
+      
+      const { data: assignments } = await supabase
+        .from('assignments')
+        .select('id')
+        .in('grade_subject_id', mappingIds);
+      
+      if (assignments && assignments.length > 0) {
+        const assignmentIds = assignments.map((a: any) => a.id);
+        
+        const { data: marks } = await supabase
+          .from('marks')
+          .select('id')
+          .in('assignment_id', assignmentIds)
+          .limit(1);
+        
+        if (marks && marks.length > 0) {
+          return {
+            allowed: false,
+            reason: 'Cannot modify subject - marks have been recorded.',
+          };
+        }
+      }
+    }
+    return { allowed: true };
+  },
+
+  /**
+   * Check if a staff can be deleted
+   * BLOCK if staff has assignments with recorded marks
+   */
+  async canDeleteStaff(
+    supabase: any,
+    staffId: string
+  ): Promise<{ allowed: boolean; reason?: string }> {
+    const { data: assignments } = await supabase
+      .from('assignments')
+      .select('id')
+      .eq('staff_id', staffId);
+    
+    if (assignments && assignments.length > 0) {
+      const assignmentIds = assignments.map((a: any) => a.id);
+      
+      const { data: marks } = await supabase
+        .from('marks')
+        .select('id')
+        .in('assignment_id', assignmentIds)
+        .limit(1);
+      
+      if (marks && marks.length > 0) {
+        return {
+          allowed: false,
+          reason: 'Cannot delete staff - they have recorded marks.',
+        };
+      }
+    }
+    return { allowed: true };
+  },
+
+  /**
+   * Check if a section can be deleted
+   * BLOCK if students are enrolled in this section
+   */
+  async canDeleteSection(
+    supabase: any,
+    sectionId: string
+  ): Promise<{ allowed: boolean; reason?: string }> {
+    const { data: enrollments } = await supabase
+      .from('enrollments')
+      .select('id')
+      .eq('section_id', sectionId)
+      .eq('status', 'Active')
+      .limit(1);
+    
+    if (enrollments && enrollments.length > 0) {
+      return {
+        allowed: false,
+        reason: 'Cannot delete section - students are enrolled.',
+      };
+    }
+    return { allowed: true };
   },
 };

@@ -28,17 +28,6 @@ export interface SubjectWithStats extends Subject {
   assignments_count: number;
 }
 
-// ==================== Grade-Subject with Details ====================
-export interface GradeSubjectWithDetails extends GradeSubjectScheme {
-  subjects: Subject;
-  grades: {
-    id: string;
-    level_name: string;
-    education_level: string;
-    display_order: number;
-  };
-}
-
 // ==================== Grade with Subjects (Enhanced) ====================
 export interface GradeSubjectLink {
   subject_id: string;
@@ -67,21 +56,25 @@ export interface CreateSubjectDto {
 
 export interface UpdateSubjectDto {
   subject_id: string;
-  name: string;
+  name?: string;
   code?: string;
   category?: SubjectCategory;
+  is_core?: boolean;
+  is_active?: boolean;
 }
 
 export interface ToggleSubjectStatusDto {
   subject_id: string;
 }
 
+export type StreamType = 'natural' | 'social' | null;
+
 export interface LinkGradeSubjectDto {
   grade_id: string;
   subject_id: string;
   scheme_id?: string;
   is_optional?: boolean;
-  stream_type?: 'natural' | 'social' | null;
+  stream_type?: StreamType;
 }
 
 export interface UnlinkGradeSubjectDto {

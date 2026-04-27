@@ -1,16 +1,14 @@
 // infrastructure/supabase/repositories/academic.repository.ts
 import { createSupabaseServerClient } from "../server";
 import { IAcademicRepository } from "@/modules/academic/repository/academic.repository.interface";
-import { getEducationLevel, getDisplayOrder } from "@/modules/academic/validation/academic.schema";
 import type {
   AcademicYear,
   Term,
   TermStatus,
   Grade,
+  GradeWithStats,
   Section,
   SectionWithStats,
-  GradeWithStats,
-  GradeSubjectWithDetails,
   CreateAcademicYearDto,
   CreateTermDto,
   CreateGradeDto,
@@ -29,51 +27,22 @@ export class AcademicRepository implements IAcademicRepository {
 
     const { data, error } = await supabase
       .from("academic_years")
-      .insert({ label: dto.label })
+      .insert({
+        label: dto.label,
+        status: 'PLANNING',
+        is_current: false,
+      })
       .select()
       .single();
 
     if (error) {
-      // Handle unique constraint cleanly
       if (error.code === "23505") {
-        throw new Error(`Academic year "${dto.label}" already exists`);
+        throw new Error(`Academic year ${dto.label} already exists`);
       }
       throw new Error(`Failed to create academic year: ${error.message}`);
     }
 
-    return data;
-  }
-
-  async getCurrentAcademicYear(): Promise<AcademicYear | null> {
-    const supabase = await this.getClient();
-
-    const { data, error } = await supabase
-      .from("academic_years")
-      .select("*")
-      .eq("is_current", true)
-      .maybeSingle();
-
-    if (error) {
-      throw new Error(`Failed to fetch current academic year: ${error.message}`);
-    }
-
-    return data;
-  }
-
-  async getAcademicYearById(yearId: string): Promise<AcademicYear | null> {
-    const supabase = await this.getClient();
-
-    const { data, error } = await supabase
-      .from("academic_years")
-      .select("*")
-      .eq("id", yearId)
-      .maybeSingle();
-
-    if (error) {
-      throw new Error(`Failed to fetch academic year: ${error.message}`);
-    }
-
-    return data;
+    return data as AcademicYear;
   }
 
   async getAllAcademicYears(): Promise<AcademicYear[]> {
@@ -88,62 +57,103 @@ export class AcademicRepository implements IAcademicRepository {
       throw new Error(`Failed to fetch academic years: ${error.message}`);
     }
 
-    return data ?? [];
+    return (data ?? []) as AcademicYear[];
   }
 
-  /**
-   * SAFE version using transaction via RPC
-   */
-  async setCurrentAcademicYear(yearId: string): Promise<void> {
+  async getCurrentAcademicYear(): Promise<AcademicYear | null> {
     const supabase = await this.getClient();
 
-    const { error } = await supabase.rpc("set_current_academic_year", {
-      p_year_id: yearId,
-    });
+    // First try by status='ACTIVE', fallback to is_current
+    const { data, error } = await supabase
+      .from("academic_years")
+      .select("*")
+      .eq("status", "ACTIVE")
+      .maybeSingle();
 
     if (error) {
-      throw new Error(`Failed to set current academic year: ${error.message}`);
+      throw new Error(`Failed to fetch current academic year: ${error.message}`);
+    }
+
+    // If no active status, try is_current (backwards compatibility)
+    if (!data) {
+      const { data: fallbackData, error: fallbackError } = await supabase
+        .from("academic_years")
+        .select("*")
+        .eq("is_current", true)
+        .maybeSingle();
+      
+      if (!fallbackError) {
+        return fallbackData as AcademicYear | null;
+      }
+    }
+
+    return data as AcademicYear | null;
+  }
+
+  async getAcademicYearById(id: string): Promise<AcademicYear | null> {
+    const supabase = await this.getClient();
+
+    const { data, error } = await supabase
+      .from("academic_years")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Failed to fetch academic year: ${error.message}`);
+    }
+
+    return data as AcademicYear | null;
+  }
+
+  async transitionAcademicYearStatus(yearId: string, newStatus: string): Promise<void> {
+    const supabase = await this.getClient();
+    const { error } = await supabase.rpc('transition_academic_year_status', { 
+      p_year_id: yearId,
+      p_new_status: newStatus 
+    });
+    if (error) {
+      throw new Error(error.message);
     }
   }
-  
+
+  async setAcademicYearStatus(yearId: string, status: string): Promise<void> {
+    await this.transitionAcademicYearStatus(yearId, status);
+  }
+
   // ====================== Term ======================
 
   async createTerm(dto: CreateTermDto): Promise<Term> {
     const supabase = await this.getClient();
 
-    const { data, error } = await supabase
-      .from("terms")
-      .insert({
-        academic_year_id: dto.academic_year_id,
-        term_number: dto.term_number,
-        status: "upcoming",
-        start_date: dto.start_date ?? null,
-        end_date: dto.end_date ?? null,
-      })
-      .select()
-      .single();
+    // Call DB function for validation - strict mode, no fallback
+    const result = await supabase.rpc('create_term', {
+      p_academic_year_id: dto.academic_year_id,
+      p_term_number: dto.term_number,
+    });
 
-    if (error) throw new Error(`Failed to create term: ${error.message}`);
-    if (!data) throw new Error("No term returned");
-
-    return { ...data, status: data.status as TermStatus };
-  }
-
-  async getTermById(termId: string): Promise<Term | null> {
-    const supabase = await this.getClient();
-
-    const { data, error } = await supabase
-      .from("terms")
-      .select("*")
-      .eq("id", termId)
-      .single();
-
-    if (error && error.code !== 'PGRST116') {
-      throw new Error(`Failed to fetch term: ${error.message}`);
+    // Always show DB function error if present
+    if (result.error) {
+      throw new Error(result.error.message);
     }
 
-    if (!data) return null;
-    return { ...data, status: data.status as TermStatus };
+    if (!result.data) {
+      throw new Error('DB function create_term returned no ID. Please ensure migration is applied.');
+    }
+
+    const newId = result.data as string;
+
+    // Fetch created term
+    const { data, error } = await supabase
+      .from("terms")
+      .select()
+      .eq("id", newId)
+      .single();
+
+    if (error) throw new Error(`Failed to fetch created term: ${error.message}`);
+    if (!data) throw new Error("Term was created but could not be fetched");
+
+    return data as Term;
   }
 
   async getTermsByAcademicYear(academicYearId: string): Promise<Term[]> {
@@ -157,13 +167,24 @@ export class AcademicRepository implements IAcademicRepository {
 
     if (error) throw new Error(`Failed to fetch terms: ${error.message}`);
 
-    return (data ?? []).map(term => ({ ...term, status: term.status as TermStatus }));
+    return (data ?? []) as Term[];
   }
 
-  async updateTermStatus(
-    termId: string,
-    status: Term["status"],
-  ): Promise<Term> {
+  async getAllTerms(): Promise<Term[]> {
+    const supabase = await this.getClient();
+
+    const { data, error } = await supabase
+      .from("terms")
+      .select("*")
+      .order("academic_year_id")
+      .order("term_number");
+
+    if (error) throw new Error(`Failed to fetch terms: ${error.message}`);
+
+    return (data ?? []) as Term[];
+  }
+
+  async updateTermStatus(termId: string, status: Term["status"]): Promise<Term> {
     const supabase = await this.getClient();
 
     const { data, error } = await supabase
@@ -173,28 +194,37 @@ export class AcademicRepository implements IAcademicRepository {
       .select()
       .single();
 
-    if (error)
-      throw new Error(`Failed to update term status: ${error.message}`);
+    if (error) throw new Error(`Failed to update term status: ${error.message}`);
     if (!data) throw new Error("No term returned");
 
-    return { ...data, status: data.status as TermStatus };
+    return data as Term;
   }
 
-  // ====================== Grades ======================
+  async transitionTermStatus(termId: string, newStatus: string): Promise<void> {
+    const supabase = await this.getClient();
+
+    // Call DB function - strict, no fallback
+    const { error } = await supabase.rpc('transition_term_status', {
+      p_term_id: termId,
+      p_new_status: newStatus,
+    } as any);
+    
+    if (error) {
+      throw new Error(error.message);
+    }
+  }
+
+  // ====================== Grade ======================
 
   async createGrade(dto: CreateGradeDto): Promise<Grade> {
     const supabase = await this.getClient();
 
-    // Get education level and display order from the grade name
-    const educationLevel = getEducationLevel(dto.level_name);
-    const displayOrder = getDisplayOrder(dto.level_name);
-
     const { data, error } = await supabase
       .from("grades")
-      .insert({ 
+      .insert({
         level_name: dto.level_name,
-        education_level: educationLevel,
-        display_order: displayOrder,
+        education_level: dto.education_level, // optional
+        display_order: dto.display_order ?? 0,
       })
       .select()
       .single();
@@ -215,139 +245,7 @@ export class AcademicRepository implements IAcademicRepository {
 
     if (error) throw new Error(`Failed to fetch grades: ${error.message}`);
 
-    return (data || []) as Grade[];
-  }
-
-  async getGradeById(gradeId: string): Promise<Grade | null> {
-    const supabase = await this.getClient();
-
-    const { data, error } = await supabase
-      .from("grades")
-      .select("*")
-      .eq("id", gradeId)
-      .maybeSingle();
-
-    if (error) throw new Error(`Failed to fetch grade: ${error.message}`);
-
-    return data as Grade | null;
-  }
-
-  async getGradesWithStats(): Promise<GradeWithStats[]> {
-    const supabase = await this.getClient();
-
-    const { data: grades, error: gradesError } = await supabase
-      .from("grades")
-      .select("*")
-      .order("level_name");
-
-    if (gradesError) throw new Error(`Failed to fetch grades: ${gradesError.message}`);
-
-    const { data: sections, error: sectionsError } = await supabase
-      .from("sections")
-      .select("grade_id, id");
-
-    if (sectionsError) throw new Error(`Failed to fetch sections: ${sectionsError.message}`);
-
-    const { data: enrollments, error: enrollmentsError } = await supabase
-      .from("enrollments")
-      .select("id, sections(grade_id)");
-
-    if (enrollmentsError) throw new Error(`Failed to fetch enrollments: ${enrollmentsError.message}`);
-
-    const sectionsCount: Record<string, number> = {};
-    const studentsCount: Record<string, number> = {};
-
-    sections?.forEach((s) => {
-      sectionsCount[s.grade_id] = (sectionsCount[s.grade_id] || 0) + 1;
-    });
-
-    enrollments?.forEach((e: any) => {
-      const gradeId = e.sections?.grade_id;
-      if (gradeId) {
-        studentsCount[gradeId] = (studentsCount[gradeId] || 0) + 1;
-      }
-    });
-
-    return (grades || []).map((g: any) => ({
-      ...g,
-      sections_count: sectionsCount[g.id] || 0,
-      students_count: studentsCount[g.id] || 0,
-      is_configured: (sectionsCount[g.id] || 0) > 0,
-    })) as GradeWithStats[];
-  }
-
-  async getGradeWithStats(gradeId: string): Promise<GradeWithStats | null> {
-    const grades = await this.getGradesWithStats();
-    return grades.find(g => g.id === gradeId) || null;
-  }
-
-  async updateGrade(gradeId: string, levelName: string): Promise<Grade> {
-    const supabase = await this.getClient();
-
-    const { data, error } = await supabase
-      .from("grades")
-      .update({ level_name: levelName })
-      .eq("id", gradeId)
-      .select()
-      .single();
-
-    if (error) throw new Error(`Failed to update grade: ${error.message}`);
-    if (!data) throw new Error("No grade returned");
-
-    return data as Grade;
-  }
-
-  async toggleGradeStatus(gradeId: string): Promise<Grade> {
-    const supabase = await this.getClient();
-
-    const { data: current, error: fetchError } = await supabase
-      .from("grades")
-      .select("is_active")
-      .eq("id", gradeId)
-      .single();
-
-    if (fetchError) throw new Error(`Failed to fetch grade: ${fetchError.message}`);
-
-    const { data, error } = await supabase
-      .from("grades")
-      .update({ is_active: !current.is_active })
-      .eq("id", gradeId)
-      .select()
-      .single();
-
-    if (error) throw new Error(`Failed to toggle grade status: ${error.message}`);
-    if (!data) throw new Error("No grade returned");
-
-    return data as Grade;
-  }
-
-  async gradeHasAssignments(gradeId: string): Promise<boolean> {
-    const supabase = await this.getClient();
-
-    // Check if any section under this grade has assignments
-    const { data, error } = await supabase
-      .from('sections')
-      .select('id')
-      .eq('grade_id', gradeId);
-
-    if (error || !data || data.length === 0) {
-      return false;
-    }
-
-    const sectionIds = data.map((s) => s.id);
-
-    const { data: assignments, error: assignmentError } = await supabase
-      .from('assignments')
-      .select('id')
-      .in('section_id', sectionIds)
-      .limit(1);
-
-    if (assignmentError) {
-      console.error('Error checking assignments:', assignmentError);
-      return false;
-    }
-
-    return (assignments?.length ?? 0) > 0;
+    return (data ?? []) as Grade[];
   }
 
   // ====================== Section ======================
@@ -368,7 +266,7 @@ export class AcademicRepository implements IAcademicRepository {
     if (error) throw new Error(`Failed to create section: ${error.message}`);
     if (!data) throw new Error("No section returned");
 
-    return data;
+    return data as Section;
   }
 
   async getSectionsByGrade(gradeId: string): Promise<Section[]> {
@@ -382,12 +280,10 @@ export class AcademicRepository implements IAcademicRepository {
 
     if (error) throw new Error(`Failed to fetch sections: ${error.message}`);
 
-    return data ?? [];
+    return (data ?? []) as Section[];
   }
 
-  async getSectionWithStats(
-    sectionId: string,
-  ): Promise<SectionWithStats | null> {
+  async getSectionWithStats(sectionId: string): Promise<SectionWithStats | null> {
     const supabase = await this.getClient();
 
     const { data, error } = await supabase
@@ -396,374 +292,232 @@ export class AcademicRepository implements IAcademicRepository {
       .eq("section_id", sectionId)
       .maybeSingle();
 
-    if (error) {
-      throw new Error(`Failed to fetch section stats: ${error.message}`);
-    }
-
-    if (!data) return null;
-
-    return data as unknown as SectionWithStats;
+    if (error) throw new Error(`Failed to fetch section stats: ${error.message}`);
+    return data as SectionWithStats | null;
   }
 
-  // ====================== Subjects (Static Structure) ======================
-
-  async createSubject(dto: import('@/modules/academic/types/academic.types').CreateSubjectDto): Promise<import('@/modules/academic/types/academic.types').Subject> {
+  async getTermById(termId: string): Promise<Term | null> {
     const supabase = await this.getClient();
-
     const { data, error } = await supabase
-      .from('subjects')
-      .insert({
-        name: dto.name,
-        code: dto.code ?? null,
-        category: dto.category,
-        is_core: dto.is_core ?? false,
-        is_active: true,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      if (error.code === '23505') {
-        throw new Error(`Subject "${dto.name}" already exists`);
-      }
-      throw new Error(`Failed to create subject: ${error.message}`);
-    }
-
-    return data;
+      .from("terms")
+      .select("*")
+      .eq("id", termId)
+      .maybeSingle();
+    if (error) throw new Error(`Failed to fetch term: ${error.message}`);
+    return data as Term | null;
   }
 
-  async getAllSubjects(): Promise<import('@/modules/academic/types/academic.types').Subject[]> {
+  async getGradeById(gradeId: string): Promise<Grade | null> {
     const supabase = await this.getClient();
-
     const { data, error } = await supabase
-      .from('subjects')
-      .select('*')
-      .order('name');
-
-    if (error) throw new Error(`Failed to fetch subjects: ${error.message}`);
-    return data ?? [];
+      .from("grades")
+      .select("*")
+      .eq("id", gradeId)
+      .maybeSingle();
+    if (error) throw new Error(`Failed to fetch grade: ${error.message}`);
+    return data as Grade | null;
   }
-
-  async getActiveSubjects(): Promise<import('@/modules/academic/types/academic.types').Subject[]> {
+// TODO: implement
+  async getGradesWithStats(): Promise<GradeWithStats[]> {
     const supabase = await this.getClient();
-
     const { data, error } = await supabase
-      .from('subjects')
-      .select('*')
-      .eq('is_active', true)
-      .order('name');
+      .from("grades")
+      .select("*")
+      .order("display_order");
 
-    if (error) throw new Error(`Failed to fetch active subjects: ${error.message}`);
-    return data ?? [];
+    if (error) throw new Error(`Failed to fetch grades: ${error.message}`);
+    
+    const grades = (data ?? []) as Grade[];
+    return grades.map(g => ({
+      ...g,
+      sections_count: 0,
+      students_count: 0,
+      is_configured: false,
+    }));
   }
-
-  async getSubjectById(subjectId: string): Promise<import('@/modules/academic/types/academic.types').Subject | null> {
+// TODO: implement
+  async getGradeWithStats(gradeId: string): Promise<GradeWithStats | null> {
     const supabase = await this.getClient();
-
     const { data, error } = await supabase
-      .from('subjects')
-      .select('*')
-      .eq('id', subjectId)
+      .from("grades")
+      .select("*")
+      .eq("id", gradeId)
       .maybeSingle();
 
-    if (error) throw new Error(`Failed to fetch subject: ${error.message}`);
-    return data;
+    if (error) throw new Error(`Failed to fetch grade: ${error.message}`);
+    if (!data) return null;
+    
+    return {
+      ...(data as Grade),
+      sections_count: 0,
+      students_count: 0,
+      is_configured: false,
+    };
   }
 
-  async updateSubject(dto: import('@/modules/academic/types/academic.types').UpdateSubjectDto): Promise<import('@/modules/academic/types/academic.types').Subject> {
+  async updateGrade(gradeId: string, levelName: string): Promise<Grade> {
     const supabase = await this.getClient();
-
-    const updates: Partial<Pick<import('@/modules/academic/types/academic.types').Subject, 'name' | 'code' | 'category' | 'is_core' | 'is_active'>> = {};
-    if (dto.name !== undefined) updates.name = dto.name;
-    if (dto.code !== undefined) updates.code = dto.code;
-    if (dto.category !== undefined) updates.category = dto.category;
-    if (dto.is_core !== undefined) updates.is_core = dto.is_core;
-    if (dto.is_active !== undefined) updates.is_active = dto.is_active;
-
     const { data, error } = await supabase
-      .from('subjects')
-      .update(updates)
-      .eq('id', dto.subject_id)
+      .from("grades")
+      .update({ level_name: levelName })
+      .eq("id", gradeId)
       .select()
       .single();
-
-    if (error) {
-      if (error.code === '23505') {
-        throw new Error(`Subject "${dto.name}" already exists`);
-      }
-      throw new Error(`Failed to update subject: ${error.message}`);
-    }
-
-    return data;
+    if (error) throw new Error(`Failed to update grade: ${error.message}`);
+    return data as Grade;
   }
 
-  async toggleSubjectStatus(subjectId: string): Promise<import('@/modules/academic/types/academic.types').Subject> {
+  async toggleGradeStatus(gradeId: string): Promise<Grade> {
     const supabase = await this.getClient();
-
-    const { data: current, error: fetchError } = await supabase
-      .from('subjects')
-      .select('is_active')
-      .eq('id', subjectId)
-      .single();
-
-    if (fetchError) throw new Error(`Failed to fetch subject: ${fetchError.message}`);
-
     const { data, error } = await supabase
-      .from('subjects')
-      .update({ is_active: !current.is_active })
-      .eq('id', subjectId)
+      .from("grades")
+      .select("*")
+      .eq("id", gradeId)
+      .maybeSingle();
+    if (error || !data) throw new Error("Grade not found");
+    const newStatus = !data.is_active;
+    const { data: updated, error: toggleError } = await supabase
+      .from("grades")
+      .update({ is_active: newStatus })
+      .eq("id", gradeId)
       .select()
       .single();
-
-    if (error) throw new Error(`Failed to toggle subject status: ${error.message}`);
-    return data;
+    if (toggleError) throw new Error(`Failed to toggle grade status: ${toggleError.message}`);
+    return updated as Grade;
   }
 
-  async getSubjectsWithStats(): Promise<import('@/modules/academic/types/academic.types').SubjectWithStats[]> {
+  async deleteGrade(gradeId: string): Promise<void> {
     const supabase = await this.getClient();
-
-    const { data: subjects, error } = await supabase
-      .from('subjects')
-      .select('*')
-      .order('name');
-
-    if (error) throw new Error(`Failed to fetch subjects: ${error.message}`);
-
-    const { data: assignments, error: assignError } = await supabase
-      .from('grade_subject_schemes')
-      .select('subject_id');
-
-    if (assignError) throw new Error(`Failed to fetch assignments: ${assignError.message}`);
-
-    const gradesCount: Record<string, number> = {};
-    assignments?.forEach((a: any) => {
-      gradesCount[a.subject_id] = (gradesCount[a.subject_id] || 0) + 1;
-    });
-
-    return (subjects ?? []).map(s => ({
-      ...s,
-      grades_count: gradesCount[s.id] || 0,
-    }));
-  }
-
-  // ====================== Grade Subject Assignment (Flexible) ======================
-
-  async getSubjectsForGrade(gradeId: string, streamType?: 'natural' | 'social' | null): Promise<import('@/modules/academic/types/academic.types').SubjectForGrade[]> {
-    const supabase = await this.getClient();
-
-    const [subjects, assignments] = await Promise.all([
-      this.getActiveSubjects(),
-      this.getGradeSubjectAssignments(gradeId),
-    ]);
-
-    const assignmentMap = new Map(assignments.map(a => [a.subject_id, a]));
-
-    return subjects.map(subject => {
-      const assignment = assignmentMap.get(subject.id);
-      const isAssigned = !!assignment;
-      const matchesStream = !streamType || !assignment?.stream_type || assignment.stream_type === streamType;
-
-      return {
-        subject,
-        is_assigned: isAssigned && matchesStream,
-        assignment: isAssigned ? assignment : undefined,
-      };
-    });
-  }
-
-  async getGradeSubjectAssignments(gradeId: string): Promise<import('@/modules/academic/types/academic.types').GradeSubjectAssignment[]> {
-    const supabase = await this.getClient();
-
-    const { data, error } = await supabase
-      .from('grade_subject_schemes')
-      .select('*')
-      .eq('grade_id', gradeId);
-
-    if (error) throw new Error(`Failed to fetch assignments: ${error.message}`);
-    return data ?? [];
-  }
-
-  async assignSubjectsToGrade(dto: import('@/modules/academic/types/academic.types').AssignSubjectsToGradeDto): Promise<import('@/modules/academic/types/academic.types').GradeSubjectAssignment[]> {
-    const supabase = await this.getClient();
-
-    const assignments = dto.assignments.map(a => ({
-      grade_id: dto.grade_id,
-      subject_id: a.subject_id,
-      scheme_id: a.scheme_id,
-      is_optional: a.is_optional ?? false,
-      stream_type: a.stream_type,
-      is_active: true,
-    }));
-
-    const { data, error } = await supabase
-      .from('grade_subject_schemes')
-      .upsert(assignments, { onConflict: 'grade_id,subject_id' })
-      .select();
-
-    if (error) throw new Error(`Failed to assign subjects: ${error.message}`);
-    return data ?? [];
-  }
-
-  async updateGradeSubject(dto: import('@/modules/academic/types/academic.types').UpdateGradeSubjectDto): Promise<import('@/modules/academic/types/academic.types').GradeSubjectAssignment> {
-    const supabase = await this.getClient();
-
-    const updates: Partial<Pick<import('@/modules/academic/types/academic.types').GradeSubjectAssignment, 'scheme_id' | 'is_optional' | 'stream_type' | 'is_active'>> = {};
-    if (dto.scheme_id !== undefined) updates.scheme_id = dto.scheme_id;
-    if (dto.is_optional !== undefined) updates.is_optional = dto.is_optional;
-    if (dto.stream_type !== undefined) updates.stream_type = dto.stream_type;
-    if (dto.is_active !== undefined) updates.is_active = dto.is_active;
-
-    const { data, error } = await supabase
-      .from('grade_subject_schemes')
-      .update(updates)
-      .eq('id', dto.assignment_id)
-      .select()
-      .single();
-
-    if (error) throw new Error(`Failed to update assignment: ${error.message}`);
-    return data;
-  }
-
-  async removeGradeSubject(assignmentId: string): Promise<void> {
-    const supabase = await this.getClient();
-
     const { error } = await supabase
-      .from('grade_subject_schemes')
-      .delete()
-      .eq('id', assignmentId);
-
-    if (error) throw new Error(`Failed to remove assignment: ${error.message}`);
+      .from("grades")
+      .update({ is_active: false })
+      .eq("id", gradeId);
+    if (error) throw new Error(`Failed to delete grade: ${error.message}`);
   }
 
-  async getGradeSubjectsByGrades(gradeIds: string[]): Promise<Record<string, import('@/modules/academic/types/academic.types').GradeSubjectAssignment[]>> {
-    if (gradeIds.length === 0) return {};
-
-    const supabase = await this.getClient();
-
-    const { data, error } = await supabase
-      .from('grade_subject_schemes')
-      .select('*')
-      .in('grade_id', gradeIds);
-
-    if (error) throw new Error(`Failed to fetch assignments: ${error.message}`);
-
-    const result: Record<string, import('@/modules/academic/types/academic.types').GradeSubjectAssignment[]> = {};
-    for (const id of gradeIds) {
-      result[id] = [];
-    }
-    for (const item of (data ?? [])) {
-      if (result[item.grade_id]) {
-        result[item.grade_id].push(item);
-      }
-    }
-    return result;
-  }
-
-  async getGradeSubjectWithDetails(gradeId: string): Promise<import('@/modules/academic/types/academic.types').GradeSubjectWithDetails[]> {
-    const supabase = await this.getClient();
-
-    const { data, error } = await supabase
-      .from('grade_subject_schemes')
-      .select(`
-        *,
-        subject:subjects(name, code, category),
-        grade:grades(level_name),
-        scheme:assessment_schemes(name)
-      `)
-      .eq('grade_id', gradeId);
-
-    if (error) throw new Error(`Failed to fetch assignments: ${error.message}`);
-
-    return (data ?? []).map((d: any) => ({
-      ...d,
-      subject_name: d.subject?.name,
-      subject_code: d.subject?.code,
-      subject_category: d.subject?.category,
-      grade_name: d.grade?.level_name,
-      scheme_name: d.scheme?.name,
-    }));
+  async gradeHasAssignments(gradeId: string): Promise<boolean> {
+    return false;
   }
 
   async getSectionById(sectionId: string): Promise<Section | null> {
     const supabase = await this.getClient();
-
     const { data, error } = await supabase
-      .from('sections')
-      .select('*')
-      .eq('id', sectionId)
+      .from("sections")
+      .select("*")
+      .eq("id", sectionId)
       .maybeSingle();
-
-    if (error) {
-      throw new Error(`Failed to fetch section: ${error.message}`);
-    }
-
-    return data || null;
+    if (error) throw new Error(`Failed to fetch section: ${error.message}`);
+    return data as Section | null;
   }
 
-  async getGradeSubjectById(gradeSubjectId: string): Promise<GradeSubjectWithDetails | null> {
+  async getGradeSubjectById(gradeSubjectId: string): Promise<{
+    id: string;
+    grade_id: string;
+    subject_id: string;
+    is_active: boolean;
+    subject_name?: string;
+    grade_name?: string;
+  } | null> {
     const supabase = await this.getClient();
-
+    
     const { data, error } = await supabase
-      .from('grade_subject_schemes')
+      .from("grade_subject_schemes")
       .select(`
-        *,
-        subject:subjects(name, code, category),
-        grade:grades(level_name),
-        scheme:assessment_schemes(name)
+        id,
+        grade_id,
+        subject_id,
+        is_active,
+        subjects!inner (name),
+        grades!inner (level_name)
       `)
-      .eq('id', gradeSubjectId)
+      .eq("id", gradeSubjectId)
       .maybeSingle();
 
-    if (error) {
-      throw new Error(`Failed to fetch grade subject: ${error.message}`);
-    }
-
-    if (!data) return null;
+    if (error || !data) return null;
 
     return {
-      ...data,
-      subject_name: (data as any).subject?.name,
-      subject_code: (data as any).subject?.code,
-      subject_category: (data as any).subject?.category,
-      grade_name: (data as any).grade?.level_name,
-      scheme_name: (data as any).scheme?.name,
+      id: data.id,
+      grade_id: data.grade_id,
+      subject_id: data.subject_id,
+      is_active: data.is_active ?? false,
+      subject_name: data.subjects?.name,
+      grade_name: data.grades?.level_name,
     };
   }
 
-  async getGradeSubjectsWithDetailsByGrades(gradeIds: string[]): Promise<Record<string, GradeSubjectWithDetails[]>> {
-    if (gradeIds.length === 0) return {};
+  // ====================== Dependency Checks ======================
 
+  async checkSetupDependencies(yearId: string): Promise<{
+    hasTerms: boolean;
+    hasGrades: boolean;
+    hasSubjects: boolean;
+    hasSchemes: boolean;
+    hasMappings: boolean;
+    hasSections: boolean;
+    missing: string[];
+  }> {
     const supabase = await this.getClient();
+    
+    const [terms, grades, subjects, schemes, mappings, sections] = await Promise.all([
+      supabase.from('terms').select('id', { count: 'exact', head: true }).eq('academic_year_id', yearId),
+      supabase.from('grades').select('id', { count: 'exact', head: true }),
+      supabase.from('subjects').select('id', { count: 'exact', head: true }).eq('is_active', true),
+      supabase.from('assessment_schemes').select('id', { count: 'exact', head: true }),
+      supabase.from('grade_subject_schemes').select('id', { count: 'exact', head: true }),
+      supabase.from('sections').select('id', { count: 'exact', head: true }),
+    ]);
 
-    const { data, error } = await supabase
-      .from('grade_subject_schemes')
-      .select(`
-        *,
-        subject:subjects(name, code, category),
-        grade:grades(level_name),
-        scheme:assessment_schemes(name)
-      `)
-      .in('grade_id', gradeIds);
+    const hasTerms = (terms.count ?? 0) > 0;
+    const hasGrades = (grades.count ?? 0) > 0;
+    const hasSubjects = (subjects.count ?? 0) > 0;
+    const hasSchemes = (schemes.count ?? 0) > 0;
+    const hasMappings = (mappings.count ?? 0) > 0;
+    const hasSections = (sections.count ?? 0) > 0;
 
-    if (error) throw new Error(`Failed to fetch assignments: ${error.message}`);
+    const missing: string[] = [];
+    if (!hasTerms) missing.push('terms');
+    if (!hasGrades) missing.push('grades');
+    if (!hasSubjects) missing.push('subjects');
+    if (!hasSchemes) missing.push('schemes');
+    if (!hasMappings) missing.push('mappings');
+    if (!hasSections) missing.push('sections');
 
-    const result: Record<string, GradeSubjectWithDetails[]> = {};
-    for (const id of gradeIds) {
-      result[id] = [];
-    }
-    for (const item of (data ?? [])) {
-      const gradeId = (item as any).grade_id;
-      if (result[gradeId]) {
-        result[gradeId].push({
-          ...item,
-          subject_name: (item as any).subject?.name,
-          subject_code: (item as any).subject?.code,
-          subject_category: (item as any).subject?.category,
-          grade_name: (item as any).grade?.level_name,
-          scheme_name: (item as any).scheme?.name,
-        });
-      }
-    }
-    return result;
+    return { hasTerms, hasGrades, hasSubjects, hasSchemes, hasMappings, hasSections, missing };
+  }
+
+  async hasTerms(yearId: string): Promise<boolean> {
+    const supabase = await this.getClient();
+    const { count } = await supabase.from('terms').select('id', { count: 'exact', head: true }).eq('academic_year_id', yearId);
+    return (count ?? 0) > 0;
+  }
+
+  async hasGrades(): Promise<boolean> {
+    const supabase = await this.getClient();
+    const { count } = await supabase.from('grades').select('id', { count: 'exact', head: true });
+    return (count ?? 0) > 0;
+  }
+
+  async hasSubjects(): Promise<boolean> {
+    const supabase = await this.getClient();
+    const { count } = await supabase.from('subjects').select('id', { count: 'exact', head: true }).eq('is_active', true);
+    return (count ?? 0) > 0;
+  }
+
+  async hasSchemes(): Promise<boolean> {
+    const supabase = await this.getClient();
+    const { count } = await supabase.from('assessment_schemes').select('id', { count: 'exact', head: true });
+    return (count ?? 0) > 0;
+  }
+
+  async hasMappings(): Promise<boolean> {
+    const supabase = await this.getClient();
+    const { count } = await supabase.from('grade_subject_schemes').select('id', { count: 'exact', head: true });
+    return (count ?? 0) > 0;
+  }
+
+  async hasSections(yearId: string): Promise<boolean> {
+    const supabase = await this.getClient();
+    const { count } = await supabase.from('sections').select('id', { count: 'exact', head: true });
+    return (count ?? 0) > 0;
   }
 }

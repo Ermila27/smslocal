@@ -1,17 +1,31 @@
 // modules/academic/types/academic.types.ts
 import type { Database } from "@/infrastructure/supabase/database.types";
+import type { Phase } from '../config/academic.config';
+
+export type { Phase };
+export type AcademicYearStatus = Phase | 'SETUP' | 'INTAKE' | 'OPERATIONS'; // Alias for backward compatibility
+
+export const PHASES = ['PLANNING', 'REGISTRATION', 'ACTIVE', 'FINALIZED', 'ARCHIVED'] as const;
+
+export type TermStatus = 'upcoming' | 'active' | 'grading' | 'closed';
 
 // ==================== Core Entities (from Supabase) ====================
 export type AcademicYearRow = Database["public"]["Tables"]["academic_years"]["Row"];
 export type TermRow = Database["public"]["Tables"]["terms"]["Row"];
 export type SectionRow = Database["public"]["Tables"]["sections"]["Row"];
 export type SubjectRow = Database["public"]["Tables"]["subjects"]["Row"];
-export type GradeSubjectSchemeRow = Database["public"]["Tables"]["grade_subject_schemes"]["Row"];
 
 // ==================== Clean Business Types ====================
-export type TermStatus = 'upcoming' | 'active' | 'grading' | 'closed';
 
-export type AcademicYear = AcademicYearRow;
+// Academic Year - matches cloud DB
+export interface AcademicYear {
+  id: string;
+  label: string; // e.g., "2026/2027"
+  status: AcademicYearStatus;
+  is_current: boolean; // kept for compatibility with existing DB
+  created_at?: string;
+  updated_at?: string;
+}
 
 export interface Term extends Omit<TermRow, 'status'> {
   status: TermStatus;
@@ -27,7 +41,6 @@ export interface Grade {
 }
 export type Section = SectionRow;
 export type Subject = SubjectRow;
-export type GradeSubjectScheme = GradeSubjectSchemeRow;
 
 // ==================== Subject Category ====================
 export type SubjectCategory = 'languages' | 'sciences' | 'mathematics' | 'social_sciences' | 'arts' | 'technical' | 'other';
@@ -37,6 +50,7 @@ export interface SubjectWithStats extends Subject {
 }
 
 // ==================== Grade Subject Assignment ====================
+// see it we change null to all later 
 export type StreamType = 'natural' | 'social' | null;
 
 export interface GradeSubjectAssignment {
@@ -90,12 +104,20 @@ export interface GradeWithStats {
 }
 
 // ==================== DTOs ====================
+
+// New DTOs for Academic Year
+// User provides label like "2026/2027" - simple and clear
 export interface CreateAcademicYearDto {
   label: string;
 }
 
 export interface SetCurrentAcademicYearDto {
   year_id: string;
+}
+
+export interface TransitionAcademicYearStatusDto {
+  year_id: string;
+  new_status: AcademicYearStatus;
 }
 
 export interface CreateTermDto {
@@ -113,6 +135,8 @@ export interface UpdateTermStatusDto {
 
 export interface CreateGradeDto {
   level_name: string;
+  education_level?: string;
+  display_order?: number;
 }
 
 export interface CreateGradesBatchDto {
@@ -138,23 +162,6 @@ export interface UpdateSectionDto {
   section_id: string;
   label?: string;
   max_capacity?: number;
-  is_active?: boolean;
-}
-
-// ==================== Subject DTOs ====================
-export interface CreateSubjectDto {
-  name: string;
-  code?: string | null;
-  category: SubjectCategory;
-  is_core?: boolean;
-}
-
-export interface UpdateSubjectDto {
-  subject_id: string;
-  name?: string;
-  code?: string | null;
-  category?: SubjectCategory;
-  is_core?: boolean;
   is_active?: boolean;
 }
 

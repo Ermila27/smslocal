@@ -148,7 +148,7 @@ export class AssignmentRepository implements IAssignmentRepository {
       .update({
         is_active: false,
         deleted_at: new Date().toISOString(),
-      })
+      } as any)
       .eq('id', id);
 
     if (error) {

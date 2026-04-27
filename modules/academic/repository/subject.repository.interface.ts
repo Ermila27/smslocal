@@ -3,13 +3,15 @@ import type {
   Subject,
   GradeSubjectScheme,
   SubjectWithStats,
-  GradeSubjectWithDetails,
   CreateSubjectDto,
   UpdateSubjectDto,
   LinkGradeSubjectDto,
   GradeWithSubjects,
   SubjectWithGrades,
 } from '../types/subject.types';
+import type {
+  GradeSubjectWithDetails,
+} from '../types/academic.types';
 
 export interface ISubjectRepository {
   // ====================== Subject CRUD ======================
@@ -30,10 +32,20 @@ export interface ISubjectRepository {
   
   // ====================== Stats & Views ======================
   getGradeWithSubjects(gradeId: string): Promise<GradeWithSubjects | null>;
+  getGradeSubjectDetails(gradeId: string): Promise<GradeSubjectWithDetails[]>;
   getSubjectWithGrades(subjectId: string): Promise<SubjectWithGrades | null>;
   getSubjectsWithStats(): Promise<SubjectWithStats[]>;
   
   // ====================== Batch Operations ======================
-  batchLinkSubjects(gradeId: string, subjectIds: string[]): Promise<{ created: number; skipped: number }>;
+  batchLinkSubjects(gradeId: string, subjectIds: string[], schemeId: string): Promise<{ created: number; skipped: number }>;
   batchUnlinkSubjects(gradeId: string): Promise<number>;
+  
+  // ====================== Assessment Schemes ======================
+  getDefaultScheme(): Promise<{ id: string; name: string } | null>;
+  updateGradeSubjectScheme(
+    gradeId: string,
+    subjectId: string,
+    newSchemeId: string,
+    options?: { skipMarksCheck?: boolean }
+  ): Promise<{ updated: boolean; warnings?: string[] }>;
 }
