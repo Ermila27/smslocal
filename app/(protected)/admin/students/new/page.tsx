@@ -26,7 +26,6 @@ import {
   UserPlus,
 } from 'lucide-react';
 import Link from 'next/link';
-import { PageGuard } from '@/shared/components/guards/page-guard';
 
 export default function NewStudentPage() {
   const router = useRouter();
@@ -168,7 +167,6 @@ export default function NewStudentPage() {
   };
 
   return (
-    <PageGuard>
       <div className="flex flex-col h-full bg-slate-50 min-h-screen font-sans text-slate-900">
         <div className="bg-white border-b px-6 py-3 flex items-center justify-between sticky top-0 z-10">
           <div className="flex items-center gap-4">
@@ -407,6 +405,5 @@ export default function NewStudentPage() {
           </form>
         </div>
       </div>
-    </PageGuard>
   );
 }

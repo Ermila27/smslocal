@@ -1,67 +1,61 @@
 // modules/launch-center/hooks/use-launch-center.ts
-import { useAcademicSystem } from '@/modules/academic/hooks/use-academic-system';
 
-export function useWorkingYear() {
-  const { workingYear } = useAcademicSystem();
-  return workingYear;
-}
+'use client';
 
-export function useViewingYear() {
-  const { viewingYear } = useAcademicSystem();
-  return viewingYear;
-}
+import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { getAcademicSetupStatusAction, type AcademicSetupData } from '@/modules/academic/actions';
+import { useLaunchCenterStore } from '@/modules/launch-center/store/launch-center.store';
+import { queryKeys } from '@/lib/query-keys';
 
-export function useAllYears() {
-  const { allYears } = useAcademicSystem();
-  return allYears;
-}
+export function useLaunchCenter() {
+  const viewingYearId = useLaunchCenterStore((s) => s.viewingYearId);
 
-export function useActiveYear() {
-  const { activeYear } = useAcademicSystem();
-  return activeYear;
-}
+  const query = useQuery<AcademicSetupData | null, Error>({
+    queryKey: queryKeys.academic.setup(viewingYearId ?? undefined),
 
-export const useCurrentYear = useWorkingYear;
+    // ────────────────────────────────────────────────────────────────────────
+    // CRITICAL: read yearId from the queryKey context — NOT from the closure.
+    // If we close over `viewingYearId`, a stale refetch of the OLD key would
+    // call the action with the NEW yearId and store the result under the WRONG
+    // key, leaving the new key permanently empty (infinite spinner).
+    // ────────────────────────────────────────────────────────────────────────
+    queryFn: async ({ queryKey }) => {
+      const yearId = queryKey[2] === 'default' ? undefined : (queryKey[2] as string);
+      const res = await getAcademicSetupStatusAction(yearId);
+      if (!res.success) {
+        const err = new Error(res.error?.message ?? 'Failed to load academic data');
+        (err as any).code = res.error?.code;
+        throw err;
+      }
+      return res.data ?? null;
+    },
 
-export function useYearPhase() {
-  const { system } = useAcademicSystem();
-  return system?.phase ?? 'PLANNING';
-}
+    // ────────────────────────────────────────────────────────────────────────
+    // keepPreviousData: when the user switches years, keep the OLD data visible
+    // while the NEW data fetches. No spinner flash — the dashboard stays fully
+    // rendered. The new data silently swaps in when ready.
+    // ────────────────────────────────────────────────────────────────────────
+    placeholderData: keepPreviousData,
 
-export function useWorkingPhase() {
-  return useYearPhase();
-}
+    staleTime: 5 * 60 * 1000,   // 5 min — navigation is instant, no re-fetch
+    gcTime:    10 * 60 * 1000,  // keep unused keys in cache for 10 min
 
-export function useViewingPhase() {
-  return useYearPhase();
-}
+    retry: (failureCount, error: any) => {
+      if (error?.code === '42501') return false; // RLS denial — don't retry
+      return failureCount < 1; // one retry max
+    },
+  });
 
-export function usePermissions() {
-  const { system } = useAcademicSystem();
-  return system?.permissions;
-}
+  return {
+    data: query.data ?? null,
 
-export function useCan(resource: string, action: 'read' | 'create' | 'update' | 'delete') {
-  const perms = usePermissions() as any;
-  return perms?.[resource]?.[action] ?? false;
-}
+    // TRUE only on the very first load with no cached data.
+    // Year switches are SILENT (keepPreviousData keeps old data visible).
+    isLoading: query.isLoading && query.fetchStatus === 'fetching',
 
-export function useIsLoading() {
-  const { isLoading } = useAcademicSystem();
-  return isLoading;
-}
+    // Exposed so the context bar can show a subtle "refreshing" indicator.
+    isFetching: query.isFetching,
 
-export function useIsHydrated() {
-  const { isHydrated } = useAcademicSystem();
-  return isHydrated;
-}
-
-export function useIsFoundationComplete() {
-  const { system } = useAcademicSystem();
-  return system?.globalReady ?? false;
-}
-
-export function useError() {
-  const { error } = useAcademicSystem();
-  return error instanceof Error ? error.message : null;
+    error: query.error as Error | null,
+  };
 }

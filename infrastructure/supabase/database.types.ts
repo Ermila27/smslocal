@@ -11,6 +11,8 @@ export type { Database };
 // --- People ---
 export type Student = Tables<"students">;
 export type Staff = Tables<"staff">;
+export type Guardian = Tables<"guardians">;
+export type StudentGuardian = Tables<"student_guardians">;
 
 // --- Academic Structure ---
 export type AcademicYear = Tables<"academic_years">;
@@ -35,15 +37,17 @@ export type Mark = Tables<"marks">;
 //    Note: required fields are enforced by the type (no '?')
 // ============================================================
 export type AcademicYearInsert = TablesInsert<"academic_years">;
-export type AssessmentComponentInsert = TablesInsert<"assessment_components">; // max_mark required
+export type AssessmentComponentInsert = TablesInsert<"assessment_components">;
 export type AssessmentSchemeInsert = TablesInsert<"assessment_schemes">;
-export type AssignmentInsert = TablesInsert<"assignments">; // no start_date/end_date
+export type AssignmentInsert = TablesInsert<"assignments">;
 export type EnrollmentInsert = TablesInsert<"enrollments">;
 export type GradeInsert = TablesInsert<"grades">;
 export type GradeSubjectSchemeInsert = TablesInsert<"grade_subject_schemes">;
-export type MarkInsert = TablesInsert<"marks">; // status nullable
+export type GuardianInsert = TablesInsert<"guardians">;
+export type MarkInsert = TablesInsert<"marks">;
 export type SectionInsert = TablesInsert<"sections">;
-export type StaffInsert = TablesInsert<"staff">; // role required
+export type StaffInsert = TablesInsert<"staff">;
+export type StudentGuardianInsert = TablesInsert<"student_guardians">;
 export type StudentInsert = TablesInsert<"students">;
 export type SubjectInsert = TablesInsert<"subjects">;
 export type TermInsert = TablesInsert<"terms">; // status required
@@ -59,9 +63,11 @@ export type AssignmentUpdate = TablesUpdate<"assignments">;
 export type EnrollmentUpdate = TablesUpdate<"enrollments">;
 export type GradeUpdate = TablesUpdate<"grades">;
 export type GradeSubjectSchemeUpdate = TablesUpdate<"grade_subject_schemes">;
+export type GuardianUpdate = TablesUpdate<"guardians">;
 export type MarkUpdate = TablesUpdate<"marks">;
 export type SectionUpdate = TablesUpdate<"sections">;
 export type StaffUpdate = TablesUpdate<"staff">;
+export type StudentGuardianUpdate = TablesUpdate<"student_guardians">;
 export type StudentUpdate = TablesUpdate<"students">;
 export type SubjectUpdate = TablesUpdate<"subjects">;
 export type TermUpdate = TablesUpdate<"terms">;
@@ -75,6 +81,13 @@ export type TermUpdate = TablesUpdate<"terms">;
 /** Student + all their enrollments */
 export type StudentWithEnrollments = Student & {
   enrollments: Enrollment[];
+};
+
+/** Student + guardians */
+export type StudentWithGuardians = Student & {
+  student_guardians: (StudentGuardian & {
+    guardians: Guardian;
+  })[];
 };
 
 /** Enrollment + student + section + grade detail */

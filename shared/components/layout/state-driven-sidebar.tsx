@@ -32,6 +32,14 @@ const NAV_ITEMS: NavItem[] = [
   { name: 'Settings', href: '/admin/settings', icon: Settings },
 ];
 
+const phaseConfig: Record<string, { color: string; label: string; text: string; bg: string; border: string; pulse?: string }> = {
+  PLANNING: { color: 'bg-amber-500', label: 'Setup Mode', text: 'text-amber-700', bg: 'bg-amber-50', border: 'border-amber-200', pulse: 'animate-pulse' },
+  REGISTRATION: { color: 'bg-blue-500', label: 'Registration Phase', text: 'text-blue-700', bg: 'bg-blue-50', border: 'border-blue-200' },
+  ACTIVE: { color: 'bg-emerald-500', label: 'Operational', text: 'text-emerald-700', bg: 'bg-emerald-50', border: 'border-emerald-200' },
+  FINALIZED: { color: 'bg-purple-500', label: 'Finalized', text: 'text-purple-700', bg: 'bg-purple-50', border: 'border-purple-200' },
+  ARCHIVED: { color: 'bg-slate-500', label: 'Archived', text: 'text-slate-700', bg: 'bg-slate-50', border: 'border-slate-200' },
+};
+
 export function StateDrivenSidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const pathname = usePathname();
 
@@ -40,18 +48,15 @@ export function StateDrivenSidebar({ collapsed, onToggle }: { collapsed: boolean
     viewingYear,
     workingYear, 
     allYears, 
-    isHydrated 
   } = useAcademicSystem();
 
   const systemPhase = system?.phase ?? 'PLANNING';
 
   const getItemAccess = (item: NavItem): { allowed: boolean; reason?: string } => {
-    // Academic and Dashboard always allowed
     if (item.href === '/admin' || item.href === '/admin/academic') {
       return { allowed: true };
     }
 
-    // Setup phase - block operational items
     if (systemPhase === 'PLANNING') {
       if (item.href === '/admin/students' || item.href === '/admin/staff') {
         return { allowed: false, reason: 'Complete academic setup first' };
@@ -61,20 +66,13 @@ export function StateDrivenSidebar({ collapsed, onToggle }: { collapsed: boolean
       }
     }
 
-    // Intake phase - only students and basic staff (map REGISTRATION to similar behavior)
     if (systemPhase === 'REGISTRATION') {
       if (item.href === '/admin/assignments') {
         return { allowed: true };
       }
     }
 
-    // Operations phase - all allowed (map ACTIVE to this)
     if (systemPhase === 'ACTIVE') {
-      return { allowed: true };
-    }
-
-    // Academic and Dashboard always allowed
-    if (item.href === '/admin' || item.href === '/admin/academic') {
       return { allowed: true };
     }
 
@@ -99,7 +97,6 @@ export function StateDrivenSidebar({ collapsed, onToggle }: { collapsed: boolean
           const { allowed, reason } = getItemAccess(item);
           const isLocked = !allowed;
 
-          // Compute count badge for nav items
           const countMap: Record<string, number | undefined> = {
             '/admin/students': undefined,
             '/admin/staff': undefined,
@@ -141,7 +138,7 @@ export function StateDrivenSidebar({ collapsed, onToggle }: { collapsed: boolean
       </nav>
 
       <PhaseIndicator collapsed={collapsed} />
-
+      
       <div className="border-t border-slate-200 p-2 shrink-0">
         <button 
           onClick={onToggle}
@@ -155,30 +152,20 @@ export function StateDrivenSidebar({ collapsed, onToggle }: { collapsed: boolean
 }
 
 function PhaseIndicator({ collapsed }: { collapsed: boolean }) {
-  const { system, viewingYear, workingYear } = useAcademicSystem();
+  const { system, viewingYear, workingYear, global, yearData } = useAcademicSystem();
   const phase = system?.phase ?? 'PLANNING';
-
-  const phaseConfig: Record<string, { color: string; label: string; text: string; bg: string; pulse: string }> = {
-    PLANNING: { color: 'bg-amber-500', label: 'Setup Mode', text: 'text-amber-700', bg: 'bg-amber-50', pulse: 'animate-pulse' },
-    REGISTRATION: { color: 'bg-blue-500', label: 'Registration Phase', text: 'text-blue-700', bg: 'bg-blue-50', pulse: '' },
-    ACTIVE: { color: 'bg-emerald-500', label: 'Operational', text: 'text-emerald-700', bg: 'bg-emerald-50', pulse: '' },
-    FINALIZED: { color: 'bg-purple-500', label: 'Finalized', text: 'text-purple-700', bg: 'bg-purple-50', pulse: '' },
-    ARCHIVED: { color: 'bg-slate-500', label: 'Archived', text: 'text-slate-700', bg: 'bg-slate-50', pulse: '' },
-  };
-
-  const config = phaseConfig[phase] ?? phaseConfig.PLANNING;
   const targetYear = viewingYear || workingYear;
   const yearLabel = targetYear?.label ?? 'No year';
 
-  // Compute setup progress
+  const config = phaseConfig[phase] ?? phaseConfig.PLANNING;
+
   const totalSetupSteps = 5;
-  const counts = (system?.metadata ?? {}) as any;
   const completedSetupSteps = [
-    (counts?.termsCount ?? 0) > 0,
-    (counts?.gradesCount ?? 0) > 0,
-    (counts?.subjectsCount ?? 0) > 0,
-    (counts?.schemesCount ?? 0) > 0,
-    (counts?.mappingsCount ?? 0) > 0,
+    (yearData?.termsCount ?? 0) > 0,
+    (global?.gradesCount ?? 0) > 0,
+    (global?.subjectsCount ?? 0) > 0,
+    (global?.schemesCount ?? 0) > 0,
+    (yearData?.mappingsCount ?? 0) > 0,
   ].filter(Boolean).length;
   const progressPct = totalSetupSteps > 0 ? Math.round((completedSetupSteps / totalSetupSteps) * 100) : 0;
 
@@ -192,8 +179,6 @@ function PhaseIndicator({ collapsed }: { collapsed: boolean }) {
       </div>
     );
   }
-
-  const currentYear = workingYear;
 
   return (
     <div className={cn("px-3 py-3 border-t border-slate-100", config.bg)}>
@@ -223,33 +208,24 @@ function PhaseIndicator({ collapsed }: { collapsed: boolean }) {
 }
 
 export function PhaseStatusIndicator() {
-  const { system, viewingYear, workingYear, isHydrated, isLoading } = useAcademicSystem();
+  const { system, viewingYear, workingYear, isLoading, global, yearData } = useAcademicSystem();
   const phase = system?.phase ?? 'PLANNING';
-  const metadata = system?.metadata;
   const targetYear = viewingYear || workingYear;
 
-  const phaseConfig: Record<string, { color: string; label: string; text: string; bg: string; border: string }> = {
-    PLANNING: { color: 'bg-amber-500', label: 'System Setup', text: 'text-amber-800', bg: 'bg-amber-50', border: 'border-amber-200' },
-    REGISTRATION: { color: 'bg-blue-500', label: 'Registration Phase', text: 'text-blue-800', bg: 'bg-blue-50', border: 'border-blue-200' },
-    ACTIVE: { color: 'bg-emerald-500', label: 'Operational', text: 'text-emerald-800', bg: 'bg-emerald-50', border: 'border-emerald-200' },
-    FINALIZED: { color: 'bg-purple-500', label: 'Finalized', text: 'text-purple-800', bg: 'bg-purple-50', border: 'border-purple-200' },
-    ARCHIVED: { color: 'bg-slate-500', label: 'Archived', text: 'text-slate-800', bg: 'bg-slate-50', border: 'border-slate-200' },
-  };
+  const config = phaseConfig[phase] ?? phaseConfig.PLANNING;
 
-  if (!isHydrated || isLoading) {
+  if (isLoading) {
     return <div className="h-7 w-48 bg-slate-100 rounded-full animate-pulse" />;
   }
 
-  const config = phaseConfig[phase] ?? phaseConfig.PLANNING;
   const yearLabel = targetYear?.label;
 
-  // Compute progress for SETUP phase
   const steps = [
-    (metadata?.termsCount ?? 0) > 0,
-    (metadata?.gradesCount ?? 0) > 0,
-    (metadata?.subjectsCount ?? 0) > 0,
-    (metadata?.schemesCount ?? 0) > 0,
-    (metadata?.mappingsCount ?? 0) > 0,
+    (yearData?.termsCount ?? 0) > 0,
+    (global?.gradesCount ?? 0) > 0,
+    (global?.subjectsCount ?? 0) > 0,
+    (global?.schemesCount ?? 0) > 0,
+    (yearData?.mappingsCount ?? 0) > 0,
   ];
   const done = steps.filter(Boolean).length;
   const total = steps.length;

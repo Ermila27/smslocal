@@ -61,12 +61,8 @@ export class AcademicService {
 
   async createAcademicYear(dto: CreateAcademicYearDto): Promise<AcademicYear> {
     academicValidation.createAcademicYear.parse(dto);
-
-    const existingYears = await this.repository.getAllAcademicYears();
-    if (existingYears.some(y => y.label === dto.label)) {
-      throw new Error(`Academic year ${dto.label} already exists`);
-    }
-
+    // The DB unique constraint on `label` handles duplicates (throws on 23505).
+    // No need for a pre-flight check — avoids an extra query + potential RLS failure.
     return this.repository.createAcademicYear(dto);
   }
 
@@ -109,6 +105,27 @@ export class AcademicService {
     }
 
     return this.repository.createTerm(dto);
+  }
+
+  async bulkCreateTerms(yearId: string, count: number): Promise<Term[]> {
+    if (count < 1 || count > 4) {
+      throw new Error('Term count must be between 1 and 4');
+    }
+
+    const existingTerms = await this.repository.getTermsByAcademicYear(yearId);
+    if (existingTerms.length > 0) {
+      throw new Error('Terms have already been initialized for this year. You cannot bulk create terms.');
+    }
+
+    const createdTerms: Term[] = [];
+    for (let i = 1; i <= count; i++) {
+      const term = await this.createTerm({
+        academic_year_id: yearId,
+        term_number: i as 1 | 2 | 3 | 4,
+      });
+      createdTerms.push(term);
+    }
+    return createdTerms;
   }
 
   async getTermsByAcademicYear(academicYearId: string): Promise<Term[]> {
@@ -199,12 +216,12 @@ export class AcademicService {
     return this.repository.getGradeById(gradeId);
   }
 
-  async getGradesWithStats(): Promise<GradeWithStats[]> {
-    return this.repository.getGradesWithStats();
+  async getGradesWithStats(yearId?: string): Promise<GradeWithStats[]> {
+    return this.repository.getGradesWithStats(yearId);
   }
 
-  async getGradeWithStats(gradeId: string): Promise<GradeWithStats | null> {
-    return this.repository.getGradeWithStats(gradeId);
+  async getGradeWithStats(gradeId: string, yearId?: string): Promise<GradeWithStats | null> {
+    return this.repository.getGradeWithStats(gradeId, yearId);
   }
 
   async gradeHasAssignments(gradeId: string): Promise<boolean> {
@@ -218,8 +235,34 @@ export class AcademicService {
     return this.repository.createSection(dto);
   }
 
-  async getSectionsByGrade(gradeId: string): Promise<Section[]> {
-    return this.repository.getSectionsByGrade(gradeId);
+  async bulkCreateSections(gradeId: string, yearId: string, count: number): Promise<Section[]> {
+    if (count < 1 || count > 10) {
+      throw new Error('Section count must be between 1 and 10');
+    }
+
+    const existingSections = await this.repository.getSectionsByGrade(gradeId, yearId);
+    
+    if (existingSections.length > 0) {
+      throw new Error('Sections have already been initialized for this grade in the current year.');
+    }
+
+    const createdSections: Section[] = [];
+    const labels = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+    
+    for (let i = 0; i < count; i++) {
+      const section = await this.createSection({
+        academic_year_id: yearId,
+        grade_id: gradeId,
+        label: labels[i],
+        max_capacity: 50, // default max capacity
+      });
+      createdSections.push(section);
+    }
+    return createdSections;
+  }
+
+  async getSectionsByGrade(gradeId: string, yearId?: string): Promise<Section[]> {
+    return this.repository.getSectionsByGrade(gradeId, yearId);
   }
 
   async getSectionWithStats(sectionId: string): Promise<SectionWithStats | null> {

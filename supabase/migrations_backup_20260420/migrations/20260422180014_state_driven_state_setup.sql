@@ -249,3 +249,22 @@ GRANT EXECUTE ON FUNCTION transition_academic_year_status(uuid, varchar) TO serv
 GRANT EXECUTE ON FUNCTION fn_get_setup_status(uuid) TO authenticated;
 
 COMMIT;
+
+
+
+
+-- ==========================================
+I've updated the migration script 20260427192303_adjust_for_phase_based_flow.sql to simply DROP the 5 redundant functions:
+
+fn_can_create_terms
+fn_can_create_grades
+fn_can_create_sections
+fn_can_register_students
+fn_can_assign_teachers
+Meanwhile, it intentionally KEEPS your essential structural functions untouched:
+
+transition_academic_year_status (The engine that moves states safely)
+fn_can_open_registration (Verifies minimum terms exist)
+fn_can_activate_year (Verifies foundational data exists)
+All your table structural constraints and triggers.
+-- ==========================================

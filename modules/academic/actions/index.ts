@@ -1,58 +1,58 @@
 // Academic Actions Index
-// Re-exports from smart-actions for automatic state refresh
+// Organized by module. All server actions for the academic domain.
 
 export {
-  // Read actions
-  getSeedPreviewAction,
-  getCurrentAcademicSetupAction,
-  getAllGradesAction,
+  // ─── Years ───
+  getAllAcademicYearsAction,
+  createAcademicYearAction,
+  transitionAcademicYearStatusAction,
+  getAcademicSetupStatusAction,
+
+  // ─── Grades ───
   getGradeAction,
   getGradesWithStatsAction,
-  getSectionsByGradeAction,
-  getAllAcademicYearsAction,
-  getTermsByAcademicYearAction,
-  getAllTermsAction,
-  getAssessmentSchemesAction,
-  getSetupStatusForYearAction,
-  getAcademicSetupStatusAction,
-  
-  // Mutations (auto-refresh enabled)
-  createAcademicYearAction,
-  activateAcademicYearAction,
-  transitionAcademicYearStatusAction,
   createGradeAction,
   updateGradeAction,
   toggleGradeStatusAction,
-  createSectionAction,
-  createTermAction,
-  updateTermStatusAction,
   seedGradeLevelAction,
-  refreshAcademicState,
-} from './smart-actions';
+  getSeedPreviewAction,
+
+  // ─── Sections ───
+  getSectionsByGradeAction,
+  getSectionAction,
+  createSectionAction,
+  bulkCreateSectionsAction,
+
+  // ─── Terms ───
+  getTermsByAcademicYearAction,
+  getAllTermsAction,
+  createTermAction,
+  bulkCreateTermsAction,
+  updateTermStatusAction,
+} from './academic.actions';
 
 export {
-  // Subject actions
+  // ─── Subjects ───
   getAllSubjectsAction,
   getActiveSubjectsAction,
+  getSubjectsWithStatsAction,
   createSubjectAction,
   updateSubjectAction,
   toggleSubjectStatusAction,
-  getSubjectsWithStatsAction,
-  getSubjectsForGradeAction,
-  getGradeSubjectAssignmentsAction,
-  getGradeSubjectsByGradesAction,
-  getGradeSubjectDetailsAction,
-  assignSubjectsToGradeAction,
+
+  // ─── Grade-Subject Mapping ───
   getGradeWithSubjectsAction,
-  getGradesWithSubjectsAction,
+  getGradeSubjectAssignmentsAction,
+  getGradeSubjectDetailsAction,
   getAvailableSubjectsForGradeAction,
-  createSubjectsFromTemplateAction,
   linkGradeSubjectAction,
-  unlinkGradeSubjectAction,
   linkGradeSubjectsFromTemplateAction,
+  unlinkGradeSubjectAction,
   updateGradeSubjectSchemeAction,
+  updateGradeSubjectStreamTypeAction,
 } from './subject.actions';
 
 export * from './assessment.actions';
 
 export type { SeedLevel } from './academic.actions';
+ 

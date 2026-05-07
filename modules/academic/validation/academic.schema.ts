@@ -168,6 +168,7 @@ export const academicValidation = {
 
   // ====================== Section ======================
   createSection: z.object({
+    academic_year_id: z.string().uuid("Invalid academic year ID"),
     grade_id: z.string().uuid("Invalid grade ID"),
     label: z
       .string()

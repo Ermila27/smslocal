@@ -34,6 +34,14 @@ import {
   Power,
   PowerOff,
   AlertTriangle,
+  CheckCircle2,
+  X,
+  ChevronDown,
+  Search,
+  Filter,
+  Grid3x3,
+  List,
+  ArrowUpDown,
 } from 'lucide-react';
 
 // ─── Status Configuration ───────────────────────────────────────────────────
@@ -48,24 +56,60 @@ const CATEGORY_ICONS: Record<SubjectCategory, React.ComponentType<{ className?: 
   other: MoreHorizontal,
 };
 
-const CATEGORY_COLORS: Record<SubjectCategory, { bg: string; border: string; text: string }> = {
-  languages:       { bg: 'bg-blue-50',     border: 'border-blue-100',    text: 'text-blue-700' },
-  sciences:        { bg: 'bg-emerald-50',  border: 'border-emerald-100', text: 'text-emerald-700' },
-  mathematics:     { bg: 'bg-purple-50',   border: 'border-purple-100',  text: 'text-purple-700' },
-  social_sciences: { bg: 'bg-amber-50',    border: 'border-amber-100',   text: 'text-amber-700' },
-  arts:            { bg: 'bg-pink-50',     border: 'border-pink-100',    text: 'text-pink-700' },
-  technical:       { bg: 'bg-orange-50',   border: 'border-orange-100',  text: 'text-orange-700' },
-  other:           { bg: 'bg-slate-50',    border: 'border-slate-200',   text: 'text-slate-700' },
+const CATEGORY_COLORS: Record<SubjectCategory, { bg: string; border: string; text: string; hover: string }> = {
+  languages:       { bg: 'bg-blue-50', border: 'border-blue-100', text: 'text-blue-700', hover: 'hover:bg-blue-100/50' },
+  sciences:        { bg: 'bg-emerald-50', border: 'border-emerald-100', text: 'text-emerald-700', hover: 'hover:bg-emerald-100/50' },
+  mathematics:     { bg: 'bg-purple-50', border: 'border-purple-100', text: 'text-purple-700', hover: 'hover:bg-purple-100/50' },
+  social_sciences: { bg: 'bg-amber-50', border: 'border-amber-100', text: 'text-amber-700', hover: 'hover:bg-amber-100/50' },
+  arts:            { bg: 'bg-pink-50', border: 'border-pink-100', text: 'text-pink-700', hover: 'hover:bg-pink-100/50' },
+  technical:       { bg: 'bg-orange-50', border: 'border-orange-100', text: 'text-orange-700', hover: 'hover:bg-orange-100/50' },
+  other:           { bg: 'bg-slate-50', border: 'border-slate-200', text: 'text-slate-700', hover: 'hover:bg-slate-100/50' },
 };
 
 function SkeletonRow() {
   return (
-    <tr className="animate-pulse border-b border-slate-50">
-      <td className="px-6 py-4"><div className="h-4 w-32 rounded bg-slate-100" /></td>
-      <td className="px-6 py-4"><div className="h-4 w-16 rounded bg-slate-100" /></td>
-      <td className="px-6 py-4"><div className="h-4 w-20 rounded bg-slate-100" /></td>
-      <td className="px-6 py-4 text-right"><div className="h-8 w-24 rounded bg-slate-100 ml-auto" /></td>
-    </tr>
+    <div className="flex items-center gap-4 px-6 py-4 border-b border-slate-100">
+      <div className="h-5 w-32 rounded bg-slate-100 animate-pulse" />
+      <div className="h-5 w-16 rounded bg-slate-100 animate-pulse" />
+      <div className="h-5 w-20 rounded bg-slate-100 animate-pulse" />
+      <div className="ml-auto h-8 w-24 rounded bg-slate-100 animate-pulse" />
+    </div>
+  );
+}
+
+// ─── Enterprise Status Badge ────────────────────────────────────────────────
+
+function StatusBadge({ isActive }: { isActive: boolean }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+      isActive 
+        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
+        : 'bg-slate-100 text-slate-500 border border-slate-200'
+    }`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+      {isActive ? 'Active' : 'Inactive'}
+    </span>
+  );
+}
+
+// ─── Category Header Component ──────────────────────────────────────────────
+
+function CategoryHeader({ category, count }: { category: SubjectCategory; count: number }) {
+  const CategoryIcon = CATEGORY_ICONS[category];
+  const colors = CATEGORY_COLORS[category];
+  
+  return (
+    <div className={`flex items-center gap-3 px-6 py-3 ${colors.bg} border-b border-slate-200`}>
+      <div className={`h-7 w-7 rounded-lg flex items-center justify-center bg-white shadow-sm border ${colors.border}`}>
+        <CategoryIcon className={`h-3.5 w-3.5 ${colors.text}`} />
+      </div>
+      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+        {SUBJECT_CATEGORIES[category].label}
+      </h3>
+      <span className="text-[10px] font-semibold text-slate-500 bg-white/80 px-1.5 py-0.5 rounded-full">
+        {count}
+      </span>
+    </div>
   );
 }
 
@@ -80,6 +124,7 @@ export default function SubjectsPage() {
   const [newSubjectCategory, setNewSubjectCategory] = useState<SubjectCategory>('other');
   const [isCore, setIsCore] = useState(false);
   const [isSubmitting, startSubmit] = useTransition();
+  const [searchTerm, setSearchTerm] = useState('');
 
   // Confirmation Modal State
   const [modal, setModal] = useState<{ open: boolean; subject: Subject | null }>({
@@ -109,14 +154,24 @@ export default function SubjectsPage() {
     select: (result) => (result.success && result.data ? (result.data as Subject[]) : []),
   });
 
+  // Filter subjects by search
+  const filteredSubjects = useMemo(() => {
+    if (!searchTerm) return subjects;
+    const term = searchTerm.toLowerCase();
+    return subjects.filter(s => 
+      s.name.toLowerCase().includes(term) || 
+      (s.code && s.code.toLowerCase().includes(term))
+    );
+  }, [subjects, searchTerm]);
+
   const groupedSubjects = useMemo(() => {
-    return subjects.reduce((acc, subject) => {
+    return filteredSubjects.reduce((acc, subject) => {
       const cat = (subject.category || 'other') as SubjectCategory;
       if (!acc[cat]) acc[cat] = [];
       acc[cat].push(subject);
       return acc;
     }, {} as Record<SubjectCategory, Subject[]>);
-  }, [subjects]);
+  }, [filteredSubjects]);
 
   // Mutations
   const createMutation = useMutation({
@@ -124,12 +179,10 @@ export default function SubjectsPage() {
     onSuccess: (result) => {
       if (result.success) {
         toast.success(result.message || 'Subject created');
-        // Reset form
         setNewSubjectName('');
         setNewSubjectCode('');
         setNewSubjectCategory('other');
         setIsCore(false);
-        // Close modal and reset
         handleCreateCancel();
         queryClient.invalidateQueries({ queryKey: queryKeys.academic.subjects });
       } else {
@@ -142,7 +195,7 @@ export default function SubjectsPage() {
     mutationFn: toggleSubjectStatusAction,
     onSuccess: (result) => {
       if (result.success) {
-        toast.success(result.message || 'Subject status transitioned');
+        toast.success(result.message || 'Subject status updated');
         setModal({ open: false, subject: null });
         queryClient.invalidateQueries({ queryKey: queryKeys.academic.subjects });
       } else {
@@ -155,7 +208,6 @@ export default function SubjectsPage() {
     e.preventDefault();
     if (!newSubjectName.trim()) return;
     
-    // Open confirmation modal instead of immediate create
     setCreateConfirmModal({
       open: true,
       name: newSubjectName.trim(),
@@ -185,403 +237,430 @@ export default function SubjectsPage() {
     toggleMutation.mutate(modal.subject.id);
   };
 
-  return (
-    <div className="flex h-screen overflow-hidden bg-white selection:bg-blue-100 font-sans">
-      
-      {/* ── Left Sidebar: Engine Configuration ────────────────────────────── */}
-      <aside className="w-[340px] flex flex-col border-r border-slate-200 bg-slate-50/40">
-        <div className="p-6 border-b border-slate-200 bg-white" style={{ borderTop: '4px solid var(--color-primary)' }}>
-          <div className="flex items-center gap-2 text-slate-500 mb-1">
-            <LayoutGrid className="h-3.5 w-3.5" />
-            <span className="text-[10px] font-bold uppercase tracking-widest leading-none">Institutional Setup</span>
-          </div>
-          <h1 className="text-base font-bold text-slate-900 tracking-tight">Academic Subjects</h1>
-        </div>
+  const activeCount = subjects.filter(s => s.is_active).length;
+  const inactiveCount = subjects.length - activeCount;
 
-        <div className="flex-1 overflow-y-auto px-6 py-8 space-y-8">
-          
-          {/* New Subject Form (Embedded) */}
-          <section className="space-y-4">
-            <div className="flex items-center gap-2 mb-2">
-              <BookOpen className="h-3.5 w-3.5 text-slate-400" />
-              <h2 className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Registry Entry</h2>
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {/* Enterprise Header Bar */}
+      <div className="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-sm">
+        <div className="px-8 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="h-9 w-9 bg-gradient-to-br from-indigo-600 to-indigo-700 rounded-xl flex items-center justify-center shadow-sm">
+                <BookOpen className="h-4.5 w-4.5 text-white" />
+              </div>
+              <div>
+                <h1 className="text-lg font-bold text-slate-900 tracking-tight">Subject Registry</h1>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Academic subject catalog • {subjects.length} total records
+                </p>
+              </div>
             </div>
             
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div className="space-y-3 p-4 bg-white border border-slate-200 rounded-lg shadow-sm">
-                
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Subject Name</label>
-                  <Input
-                    value={newSubjectName}
-                    onChange={(e) => setNewSubjectName(e.target.value)}
-                    placeholder="e.g., Computer Science"
-                    className="h-9 text-sm border-slate-200 focus:ring-2 focus:ring-blue-500/10 transition-all font-medium"
-                  />
+            <div className="flex items-center gap-3">
+              {/* Quick Stats */}
+              <div className="hidden md:flex items-center gap-4 px-3 py-1.5 bg-slate-50 rounded-lg border border-slate-200">
+                <div className="flex items-center gap-2">
+                  <div className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <span className="text-xs font-medium text-slate-600">Active: {activeCount}</span>
                 </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Code</label>
-                    <Input
-                      value={newSubjectCode}
-                      onChange={(e) => setNewSubjectCode(e.target.value.toUpperCase())}
-                      placeholder="e.g., CS-101"
-                      className="h-9 font-mono text-sm border-slate-200"
-                      maxLength={10}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Category</label>
-                    <select
-                      value={newSubjectCategory}
-                      onChange={(e) => setNewSubjectCategory(e.target.value as SubjectCategory)}
-                      className="w-full h-9 px-2 border border-slate-200 rounded-md bg-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/10"
-                    >
-                      {Object.entries(SUBJECT_CATEGORIES).map(([key, val]) => (
-                        <option key={key} value={key}>{val.label}</option>
-                      ))}
-                    </select>
-                  </div>
+                <div className="w-px h-3 bg-slate-200" />
+                <div className="flex items-center gap-2">
+                  <div className="h-1.5 w-1.5 rounded-full bg-slate-400" />
+                  <span className="text-xs font-medium text-slate-600">Inactive: {inactiveCount}</span>
                 </div>
+              </div>
+              
+              <button
+                onClick={() => refetch()}
+                disabled={isLoading}
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
 
-                <div className="pt-2">
-                  <label className="flex items-center gap-2 cursor-pointer p-2 rounded-md hover:bg-slate-50 transition-colors border border-transparent hover:border-slate-100">
-                    <input
-                      type="checkbox"
-                      checked={isCore}
-                      onChange={(e) => setIsCore(e.target.checked)}
-                      className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-600/20"
-                    />
-                    <div className="flex flex-col">
-                      <span className="text-xs font-bold text-slate-700">Curriculum Core</span>
-                      <span className="text-[10px] text-slate-400">Required subject for grading</span>
+      <div className="px-8 py-6">
+        <div className="max-w-[1600px] mx-auto">
+          {/* Two-Column Layout */}
+          <div className="grid grid-cols-12 gap-6">
+            
+            {/* LEFT PANEL - Registration Form */}
+            <div className="col-span-12 lg:col-span-4">
+              <div className="sticky top-24 space-y-5">
+                {/* Form Card */}
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-white">
+                    <div className="flex items-center gap-2">
+                      <Plus className="h-4 w-4 text-indigo-600" />
+                      <h2 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                        Register New Subject
+                      </h2>
                     </div>
-                  </label>
+                    <p className="text-[10px] text-slate-400 mt-1">
+                      Add a subject to the academic catalog
+                    </p>
+                  </div>
+                  
+                  <form onSubmit={handleCreate} className="p-5 space-y-4">
+                    {/* Subject Name */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                        Subject Name <span className="text-red-500">*</span>
+                      </label>
+                      <Input
+                        value={newSubjectName}
+                        onChange={(e) => setNewSubjectName(e.target.value)}
+                        placeholder="e.g., Advanced Mathematics"
+                        className="h-9 text-sm border-slate-200 focus:border-indigo-300 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                      />
+                    </div>
+
+                    {/* Subject Code */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                        Subject Code
+                      </label>
+                      <Input
+                        value={newSubjectCode}
+                        onChange={(e) => setNewSubjectCode(e.target.value.toUpperCase())}
+                        placeholder="e.g., MATH-401"
+                        className="h-9 font-mono text-sm border-slate-200 focus:border-indigo-300 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                        maxLength={10}
+                      />
+                    </div>
+
+                    {/* Category */}
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                        Category
+                      </label>
+                      <select
+                        value={newSubjectCategory}
+                        onChange={(e) => setNewSubjectCategory(e.target.value as SubjectCategory)}
+                        className="w-full h-9 px-3 border border-slate-200 rounded-lg bg-white text-sm font-medium focus:outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-500/20 transition-all cursor-pointer"
+                      >
+                        {Object.entries(SUBJECT_CATEGORIES).map(([key, val]) => (
+                          <option key={key} value={key}>{val.label}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Core Checkbox */}
+                    <div className="pt-2">
+                      <label className="flex items-center gap-3 cursor-pointer p-2 rounded-lg hover:bg-slate-50 transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={isCore}
+                          onChange={(e) => setIsCore(e.target.checked)}
+                          className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500/20 cursor-pointer"
+                        />
+                        <div>
+                          <span className="text-sm font-medium text-slate-700">Curriculum Core</span>
+                          <p className="text-[10px] text-slate-400">Required subject for all students</p>
+                        </div>
+                      </label>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={!newSubjectName.trim() || createMutation.isPending || isSubmitting}
+                      className="w-full mt-4 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white text-sm font-semibold rounded-lg shadow-sm transition-all cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {createMutation.isPending || isSubmitting ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          Register Subject
+                        </>
+                      )}
+                    </button>
+                  </form>
+                </div>
+
+                {/* Info Card */}
+                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                  <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-3">
+                    System Information
+                  </h3>
+                  <ul className="space-y-2 text-[11px] text-slate-500">
+                    <li className="flex items-start gap-2">
+                      <div className="h-1 w-1 rounded-full bg-indigo-400 mt-1.5" />
+                      <span>Core subjects are part of the national curriculum</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <div className="h-1 w-1 rounded-full bg-slate-400 mt-1.5" />
+                      <span>Custom subjects can be created for school-specific programs</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <div className="h-1 w-1 rounded-full bg-slate-400 mt-1.5" />
+                      <span>Deactivating removes subject from future assignments</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            {/* RIGHT PANEL - Subject Directory */}
+            <div className="col-span-12 lg:col-span-8">
+              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                {/* Search Bar */}
+                <div className="px-5 py-3 border-b border-slate-200 bg-slate-50/50">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      placeholder="Search subjects by name or code..."
+                      className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-indigo-300 focus:ring-2 focus:ring-indigo-500/20 transition-all"
+                    />
+                  </div>
+                </div>
+
+                {/* Content Area */}
+                <div className="max-h-[calc(100vh-280px)] overflow-y-auto">
+                  {isLoading ? (
+                    <div className="p-4 space-y-2">
+                      <SkeletonRow />
+                      <SkeletonRow />
+                      <SkeletonRow />
+                      <SkeletonRow />
+                    </div>
+                  ) : isError ? (
+                    <div className="flex flex-col items-center justify-center py-20 text-center">
+                      <AlertTriangle className="h-10 w-10 text-red-400 mb-3" />
+                      <p className="text-sm font-medium text-slate-700">Failed to load directory</p>
+                      <button
+                        onClick={() => refetch()}
+                        className="mt-4 px-4 py-2 text-sm font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition-colors cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : filteredSubjects.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-20 text-center">
+                      <BookOpen className="h-12 w-12 text-slate-200 mb-4" />
+                      <p className="text-sm font-bold text-slate-400 uppercase tracking-wider">Empty Directory</p>
+                      <p className="text-xs text-slate-400 mt-1">Register a subject using the form</p>
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {(Object.keys(SUBJECT_CATEGORIES) as SubjectCategory[]).map((category) => {
+                        const categorySubjects = groupedSubjects[category];
+                        if (!categorySubjects?.length) return null;
+
+                        return (
+                          <div key={category}>
+                            <CategoryHeader category={category} count={categorySubjects.length} />
+                            <div className="divide-y divide-slate-100">
+                              {categorySubjects.map((subject) => {
+                                const isActive = subject.is_active;
+                                const colors = CATEGORY_COLORS[subject.category as SubjectCategory] || CATEGORY_COLORS.other;
+                                
+                                return (
+                                  <div
+                                    key={subject.id}
+                                    className={`flex items-center justify-between px-6 py-4 transition-all ${colors.hover} ${
+                                      !isActive ? 'opacity-60' : ''
+                                    }`}
+                                  >
+                                    <div className="flex-1 min-w-0">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className={`text-sm font-semibold ${isActive ? 'text-slate-900' : 'text-slate-500 line-through'}`}>
+                                          {subject.name}
+                                        </span>
+                                        {subject.is_core && (
+                                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                            <CheckCircle2 className="h-2.5 w-2.5" />
+                                            Core
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center gap-3 mt-1">
+                                        {subject.code && (
+                                          <span className="text-[10px] font-mono font-medium text-slate-400">
+                                            {subject.code}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    
+                                    <div className="flex items-center gap-4 shrink-0">
+                                      <StatusBadge isActive={isActive} />
+                                      
+                                      <button
+                                        onClick={() => setModal({ open: true, subject })}
+                                        disabled={toggleMutation.isPending}
+                                        className={`px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider rounded-md transition-all cursor-pointer ${
+                                          isActive
+                                            ? 'text-slate-500 hover:text-red-600 hover:bg-red-50'
+                                            : 'text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50'
+                                        }`}
+                                      >
+                                        {isActive ? 'Deactivate' : 'Activate'}
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Activation/Deactivation Modal */}
+      {modal.open && modal.subject && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => !toggleMutation.isPending && setModal({ open: false, subject: null })}>
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full" onClick={(e) => e.stopPropagation()}>
+            <div className="p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className={`p-2 rounded-lg ${modal.subject.is_active ? 'bg-amber-50' : 'bg-emerald-50'}`}>
+                  {modal.subject.is_active ? (
+                    <PowerOff className="h-5 w-5 text-amber-600" />
+                  ) : (
+                    <Power className="h-5 w-5 text-emerald-600" />
+                  )}
+                </div>
+                <h3 className="text-lg font-semibold text-slate-900">
+                  {modal.subject.is_active ? 'Deactivate Subject' : 'Activate Subject'}
+                </h3>
+              </div>
+
+              <div className="p-4 bg-slate-50 rounded-lg space-y-2">
+                <div className="flex justify-between text-sm">
+                  <span className="text-slate-500">Subject</span>
+                  <span className="font-semibold text-slate-900">{modal.subject.name}</span>
+                </div>
+                {modal.subject.code && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-500">Code</span>
+                    <span className="font-mono text-slate-700">{modal.subject.code}</span>
+                  </div>
+                )}
+                <div className="pt-2 border-t border-slate-200 flex justify-between text-sm">
+                  <span className="text-slate-500">New Status</span>
+                  <span className={`font-bold ${modal.subject.is_active ? 'text-amber-600' : 'text-emerald-600'}`}>
+                    {modal.subject.is_active ? 'Inactive' : 'Active'}
+                  </span>
                 </div>
               </div>
 
-              <Button
-                type="submit"
-                disabled={!newSubjectName.trim() || createMutation.isPending || isSubmitting}
-                className="w-full h-10 bg-slate-900 hover:bg-black text-white shadow-md shadow-slate-200 transition-all cursor-pointer rounded-md"
-              >
-                {createMutation.isPending || isSubmitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
+              <p className="text-sm text-slate-500">
+                {modal.subject.is_active
+                  ? `Deactivating "${modal.subject.name}" will remove it from future grade assignments. Existing data remains unchanged.`
+                  : `Activating "${modal.subject.name}" will make it available for curriculum mapping and grade assignments.`}
+              </p>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={() => setModal({ open: false, subject: null })}
+                  disabled={toggleMutation.isPending}
+                  className="flex-1 px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleToggleConfirm}
+                  disabled={toggleMutation.isPending}
+                  className={`flex-1 px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors cursor-pointer ${
+                    modal.subject.is_active
+                      ? 'bg-amber-600 hover:bg-amber-700'
+                      : 'bg-emerald-600 hover:bg-emerald-700'
+                  } disabled:opacity-50 disabled:cursor-not-allowed`}
+                >
+                  {toggleMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                  ) : modal.subject.is_active ? (
+                    'Confirm Deactivation'
+                  ) : (
+                    'Confirm Activation'
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create Confirmation Modal */}
+      {createConfirmModal.open && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => !createMutation.isPending && handleCreateCancel()}>
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full" onClick={(e) => e.stopPropagation()}>
+            <div className="p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-indigo-50">
+                  <BookOpen className="h-5 w-5 text-indigo-600" />
+                </div>
+                <h3 className="text-lg font-semibold text-slate-900">Confirm Registration</h3>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 p-4 bg-slate-50 rounded-lg">
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Subject</p>
+                  <p className="text-sm font-semibold text-slate-900 mt-1">{createConfirmModal.name}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Category</p>
+                  <p className="text-sm font-semibold text-slate-900 mt-1">
+                    {SUBJECT_CATEGORIES[createConfirmModal.category]?.label}
+                  </p>
+                </div>
+                {createConfirmModal.code && (
                   <>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Register Subject
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Code</p>
+                      <p className="text-sm font-mono font-semibold text-slate-900 mt-1">{createConfirmModal.code}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Core</p>
+                      <p className="text-sm font-semibold text-slate-900 mt-1">{createConfirmModal.isCore ? 'Yes' : 'No'}</p>
+                    </div>
                   </>
                 )}
-              </Button>
-            </form>
-          </section>
-
-          {/* Institutional Rules */}
-          <section className="pt-6 border-t border-slate-200 space-y-3">
-            <h3 className="text-[11px] font-bold uppercase tracking-widest text-slate-400">Institutional Rules</h3>
-            <ul className="text-[11px] text-slate-500 space-y-2.5 leading-relaxed font-medium">
-              <li className="flex items-start gap-2">
-                <div className="h-1.5 w-1.5 rounded-full bg-blue-400 mt-1 shrink-0" />
-                <span><strong className="text-slate-700">Core subjects</strong> are seeded natively via the MoE national curriculum matrix.</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <div className="h-1.5 w-1.5 rounded-full bg-slate-300 mt-1 shrink-0" />
-                <span>Custom subjects can be registered to accommodate school-specific programs.</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <div className="h-1.5 w-1.5 rounded-full bg-slate-300 mt-1 shrink-0" />
-                <span>Deactivating a subject removes it from future grade assignment pools.</span>
-              </li>
-            </ul>
-          </section>
-        </div>
-      </aside>
-
-      {/* ── Right Main Content: Directory ─────────────────────────────────── */}
-      <main className="flex-1 flex flex-col bg-white overflow-hidden">
-        
-        {/* Registry Toolbar */}
-        <header className="h-14 flex items-center justify-between px-8 border-b border-slate-200 bg-white shadow-sm z-10 shrink-0">
-          <div className="flex items-center gap-3">
-            <BookOpen className="h-4 w-4 text-slate-400" />
-            <h2 className="text-xs font-bold text-slate-900 uppercase tracking-[0.1em]">Subject Directory</h2>
-            <span className="text-slate-200 px-1">/</span>
-            <span className="text-xs text-slate-500 font-medium">
-              {subjects.filter(s => s.is_active).length} Active records
-            </span>
-          </div>
-          <button
-            onClick={() => refetch()}
-            disabled={isLoading}
-            className="flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-slate-900 transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh Directory
-          </button>
-        </header>
-
-        {/* Directory Tables */}
-        <div className="flex-1 overflow-y-auto p-8 bg-slate-50/20">
-          
-          {isLoading ? (
-            <div className="border border-slate-100 rounded-xl bg-white shadow-sm overflow-hidden">
-              <table className="w-full text-left">
-                <tbody><SkeletonRow /><SkeletonRow /><SkeletonRow /></tbody>
-              </table>
-            </div>
-          ) : isError ? (
-            <div className="flex flex-col items-center justify-center py-20 text-center text-red-500">
-              <AlertTriangle className="h-10 w-10 mb-2" />
-              <p className="text-sm font-bold">Failed to load directory</p>
-              <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-4 h-8 text-xs">Retry</Button>
-            </div>
-          ) : subjects.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-32 text-center">
-              <BookOpen className="h-12 w-12 text-slate-200 mb-4" />
-              <p className="text-sm font-bold text-slate-400 uppercase tracking-widest">Directory Empty</p>
-              <p className="text-xs text-slate-400 mt-1">Register a subject using the form or run system migrations.</p>
-            </div>
-          ) : (
-            <div className="space-y-6 pb-12">
-              {(Object.keys(SUBJECT_CATEGORIES) as SubjectCategory[]).map((category) => {
-                const categorySubjects = groupedSubjects[category];
-                if (!categorySubjects?.length) return null;
-
-                const CategoryIcon = CATEGORY_ICONS[category];
-                const colors = CATEGORY_COLORS[category];
-
-                return (
-                  <div key={category} className="border border-slate-200 rounded-xl bg-white shadow-sm overflow-hidden">
-                    {/* Category Header (Acts as table thead wrapper) */}
-                    <div className={`px-6 py-3 border-b border-slate-200 flex items-center gap-3 ${colors.bg}`}>
-                      <div className={`h-6 w-6 rounded-md flex items-center justify-center bg-white shadow-sm border ${colors.border}`}>
-                        <CategoryIcon className={`h-3.5 w-3.5 ${colors.text}`} />
-                      </div>
-                      <h3 className="text-xs font-bold uppercase tracking-widest text-slate-700">
-                        {SUBJECT_CATEGORIES[category].label}
-                      </h3>
-                      <span className="text-[10px] font-bold text-slate-400 bg-white/60 px-1.5 py-0.5 rounded-sm">
-                        {categorySubjects.length}
-                      </span>
-                    </div>
-
-                    {/* Table Body */}
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50 border-b border-slate-100 hidden">
-                           {/* Hidden headers for accessibility and column sizing alignment if needed in future */}
-                           <th>Subject</th>
-                           <th>Code</th>
-                           <th>Status</th>
-                           <th>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {categorySubjects.map((subject) => {
-                          const isActive = subject.is_active;
-                          return (
-                            <tr 
-                              key={subject.id} 
-                              className={`transition-colors group ${isActive ? 'hover:bg-slate-50/50' : 'bg-slate-50/50 opacity-75 grayscale-[0.2]'}`}
-                            >
-                              <td className="px-6 py-4 w-[40%]">
-                                <div className="flex items-center gap-2">
-                                  <span className={`text-sm font-bold tracking-tight ${isActive ? 'text-slate-900' : 'text-slate-500 line-through'}`}>
-                                    {subject.name}
-                                  </span>
-                                  {subject.is_core && (
-                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-sm text-[9px] font-black uppercase tracking-widest bg-emerald-50 text-emerald-600 border border-emerald-100 ml-1">
-                                      Core
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="px-6 py-4 w-[20%]">
-                                <span className={`font-mono text-xs font-bold ${isActive ? 'text-slate-600' : 'text-slate-400'}`}>
-                                  {subject.code || '—'}
-                                </span>
-                              </td>
-                              <td className="px-6 py-4 w-[20%]">
-                                {isActive ? (
-                                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-600 uppercase tracking-wider">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                                    Active
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                                    <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
-                                    Deactivated
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-6 py-4 text-right">
-                                <Button
-                                  size="sm"
-                                  onClick={() => setModal({ open: true, subject })}
-                                  disabled={toggleMutation.isPending}
-                                  className={`h-7 text-[11px] font-bold uppercase tracking-wider gap-1.5 px-3 shadow-none transition-all cursor-pointer ${
-                                    isActive 
-                                      ? 'bg-transparent border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-600 hover:border-red-200' 
-                                      : 'bg-transparent border border-emerald-200 text-emerald-600 hover:bg-emerald-50'
-                                  }`}
-                                >
-                                  {isActive ? (
-                                    <><PowerOff className="h-3 w-3" /> Deactivate</>
-                                  ) : (
-                                    <><Power className="h-3 w-3" /> Activate</>
-                                  )}
-                                </Button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </main>
-
-      {/* ── State Transition Confirmation Dialog ─────────────────────────── */}
-      <Dialog 
-        open={modal.open} 
-        onClose={() => !toggleMutation.isPending && setModal({ open: false, subject: null })} 
-        title={modal.subject?.is_active ? 'Confirm Subject Deactivation' : 'Confirm Subject Activation'}
-        className="max-w-[400px]"
-      >
-        <div className="space-y-6 pt-2">
-          
-          <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-3">
-             <div className="flex justify-between items-center text-xs">
-                <span className="text-slate-500">Registry Item</span>
-                <span className="font-bold text-slate-900">{modal.subject?.name}</span>
-             </div>
-             {modal.subject?.code && (
-               <div className="flex justify-between items-center text-xs">
-                  <span className="text-slate-500">Subject Code</span>
-                  <span className="font-mono font-bold text-slate-600">{modal.subject.code}</span>
-               </div>
-             )}
-             <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-200/60">
-                <span className="text-slate-500">New State Target</span>
-                {modal.subject?.is_active ? (
-                  <span className="font-bold text-red-600 uppercase tracking-widest text-[10px]">Deactivated</span>
-                ) : (
-                  <span className="font-bold text-emerald-600 uppercase tracking-widest text-[10px]">Active</span>
-                )}
-             </div>
-          </div>
-
-          <div className="text-xs text-slate-500 leading-relaxed">
-            {modal.subject?.is_active ? (
-              <p>
-                Deactivating <strong className="text-slate-700">{modal.subject.name}</strong> will remove it from the selectable pool for future grade assignments. Existing historical data will not be modified.
-              </p>
-            ) : (
-              <p>
-                Activating <strong className="text-slate-700">{modal.subject?.name}</strong> will make it immediately available for grade assignment and curriculum planning.
-              </p>
-            )}
-          </div>
-
-          <div className="flex gap-3 pt-2">
-            <Button 
-               variant="ghost" 
-               onClick={() => setModal({ open: false, subject: null })} 
-               disabled={toggleMutation.isPending}
-               className="flex-1 h-10 text-slate-500 cursor-pointer"
-            >
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleToggleConfirm} 
-              disabled={toggleMutation.isPending} 
-              className={`flex-1 h-10 cursor-pointer text-white shadow-md transition-all ${
-                 modal.subject?.is_active 
-                   ? 'bg-red-600 hover:bg-red-700 shadow-red-200' 
-                   : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'
-              }`}
-            >
-              {toggleMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : modal.subject?.is_active ? (
-                'Confirm Deactivation'
-              ) : (
-                'Confirm Activation'
-              )}
-            </Button>
-          </div>
-        </div>
-      </Dialog>
-
-      {/* Create Subject Confirmation Modal */}
-      <Dialog
-        open={createConfirmModal.open}
-        onClose={() => !createMutation.isPending && handleCreateCancel()}
-        title="Register_New_Subject"
-        className="max-w-[420px]"
-      >
-        <div className="space-y-6 pt-2">
-          <div className="p-5 rounded-lg border border-blue-200 bg-blue-50">
-            <div className="flex justify-between items-center mb-4">
-               <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-700">Subject_Details</span>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-               <div className="p-3 bg-white border border-blue-200 rounded text-center">
-                 <p className="text-[9px] font-black text-blue-600 uppercase tracking-widest mb-1">Name</p>
-                 <p className="text-[12px] font-bold text-blue-800 truncate">{createConfirmModal.name}</p>
-               </div>
-               <div className="p-3 bg-white border border-blue-200 rounded text-center">
-                 <p className="text-[9px] font-black text-blue-600 uppercase tracking-widest mb-1">Category</p>
-                 <p className="text-[12px] font-bold text-blue-800 uppercase">
-                   {SUBJECT_CATEGORIES[createConfirmModal.category]?.label || createConfirmModal.category}
-                 </p>
-               </div>
-            </div>
-            {createConfirmModal.code && (
-              <div className="mt-3 p-3 bg-white border border-blue-200 rounded text-center">
-                <p className="text-[9px] font-black text-blue-600 uppercase tracking-widest mb-1">Code</p>
-                <p className="text-[12px] font-bold text-blue-800 font-mono">{createConfirmModal.code}</p>
               </div>
-            )}
-            {createConfirmModal.isCore && (
-              <div className="mt-3 flex items-center justify-center gap-2 p-2 bg-amber-100 border border-amber-200 rounded">
-                <span className="text-[10px] font-bold text-amber-700 uppercase">Curriculum Core</span>
+
+              <p className="text-sm text-slate-500">
+                Register "{createConfirmModal.name}" to the subject catalog? It will be available for curriculum mapping immediately.
+              </p>
+
+              <div className="flex gap-3 pt-2">
+                <button
+                  onClick={handleCreateCancel}
+                  disabled={createMutation.isPending}
+                  className="flex-1 px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleCreateConfirm}
+                  disabled={createMutation.isPending}
+                  className="flex-1 px-4 py-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {createMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                  ) : (
+                    'Confirm Registration'
+                  )}
+                </button>
               </div>
-            )}
-          </div>
-
-          <p className="text-[12px] text-slate-500 font-medium leading-relaxed bg-slate-50 p-4 rounded border-l-2 border-blue-500">
-            You are about to register "<strong>{createConfirmModal.name}</strong>" to your school's subject catalog. This subject will be available for curriculum mapping. Continue?
-          </p>
-
-          <div className="flex gap-4">
-            <Button
-              variant="ghost"
-              onClick={handleCreateCancel}
-              disabled={createMutation.isPending}
-              className="flex-1 h-11 text-[11px] font-bold uppercase tracking-widest text-slate-400"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleCreateConfirm}
-              disabled={createMutation.isPending}
-              className="flex-1 h-11 text-[11px] font-bold uppercase tracking-widest bg-blue-600 hover:bg-blue-700 text-white shadow-lg"
-            >
-              {createMutation.isPending
-                ? <Loader2 className="h-4 w-4 animate-spin" />
-                : 'Register Subject'
-              }
-            </Button>
+            </div>
           </div>
         </div>
-      </Dialog>
+      )}
     </div>
   );
 }

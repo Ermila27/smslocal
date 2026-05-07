@@ -223,6 +223,7 @@ export const subjectValidation = {
   linkGradeSubject: z.object({
     grade_id: z.string().uuid("Invalid grade ID"),
     subject_id: z.string().uuid("Invalid subject ID"),
+    academic_year_id: z.string().uuid("Academic year is required"),
     scheme_id: z.string().uuid("Please select an assessment scheme").optional(),
     is_optional: z.boolean().optional().default(false),
     stream_type: z.enum(['natural', 'social']).nullable().optional(),
@@ -231,11 +232,13 @@ export const subjectValidation = {
   unlinkGradeSubject: z.object({
     grade_id: z.string().uuid("Invalid grade ID"),
     subject_id: z.string().uuid("Invalid subject ID"),
+    academic_year_id: z.string().uuid("Academic year is required"),
   }),
 
   // Batch link subjects to a grade
   batchLinkSubjects: z.object({
     grade_id: z.string().uuid("Invalid grade ID"),
+    academic_year_id: z.string().uuid("Academic year is required"),
     subject_ids: z.array(z.string().uuid()).min(1, "Select at least one subject"),
   }),
 };

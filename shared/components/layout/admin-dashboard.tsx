@@ -2,31 +2,44 @@
 
 import React from 'react';
 import { useAcademicSystem } from '@/modules/academic/hooks/use-academic-system';
-import { getAllModulesState } from '@/modules/academic/ui/module-ui-state';
+import { getModuleState } from '@/modules/academic/ui/module-ui-state';
+import type { EvaluatedSystem } from '@/modules/academic/rules/truth.engine';
 import { cn } from '@/lib/utils';
 import { 
   Calendar, ShieldCheck, ArrowRight, Activity,
   ChevronRight, Search, Database, Globe, Layers
 } from 'lucide-react';
-import { SmartGuidance } from '@/shared/components/layout/smart-guidance';
+import { SmartGuidance } from '@/shared/components/layout/SmartGuidance';
 import Link from 'next/link';
 
 export function AdminDashboard() {
   const { 
     allYears, 
-    activeYear, 
+    currentYear,
     workingYear, 
     isLoading, 
-    isHydrated, 
-    system: systemState 
+    system
   } = useAcademicSystem();
+
+  // Get core module states for dashboard
+  const coreResources: import('@/modules/academic/config/academic.config').Resource[] = [
+    'grades', 'subjects', 'schemes', 'terms', 'mappings'
+  ];
   
-  // Get all module states using UI mapper
-  const moduleStates = getAllModulesState(systemState);
-  const coreModules = moduleStates.slice(0, 5); // First 5 for sidebar
+  // Only compute module states if system is available
+  const coreModules = system 
+    ? coreResources.map(res => ({
+        ...getModuleState(system, res),
+        moduleId: res
+      }))
+    : coreResources.map(res => ({
+        moduleId: res,
+        state: 'locked' as const,
+        ctaDisabled: true
+      }));
 
   // ONLY show loading if we don't have data yet
-  if (isLoading && !isHydrated) return (
+  if (isLoading) return (
     <div className="p-8 flex items-center justify-center min-h-[400px]">
       <div className="flex flex-col items-center gap-3">
         <div className="w-6 h-6 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin" />
@@ -72,9 +85,9 @@ export function AdminDashboard() {
       <div className="grid grid-cols-4 gap-5">
         <KPIBox 
             label="Active Cycle" 
-            val={activeYear?.label || 'None'} 
-            status={activeYear ? 'Operational' : 'Offline'} 
-            isPositive={!!activeYear}
+            val={currentYear?.label || 'None'} 
+            status={currentYear ? 'Operational' : 'Offline'} 
+            isPositive={!!currentYear}
         />
         <KPIBox 
             label="System Primary" 
@@ -96,7 +109,6 @@ export function AdminDashboard() {
         />
       </div>
 
-      <SmartGuidance />
 
       <div className="grid grid-cols-12 gap-8 pt-2">
         {/* Main Registry Table */}
@@ -178,7 +190,7 @@ export function AdminDashboard() {
                         </div>
                         <div className="flex justify-between items-center py-2">
                             <span className="text-xs text-slate-500 font-medium uppercase tracking-wider">Operations</span>
-                            <span className="text-xs font-bold text-slate-700">{activeYear ? 'ACTIVE' : 'READY'}</span>
+                            <span className="text-xs font-bold text-slate-700">{currentYear ? 'ACTIVE' : 'READY'}</span>
                         </div>
                     </div>
                 )}
@@ -188,38 +200,37 @@ export function AdminDashboard() {
 <div className="bg-white border border-[#e3e8ee] rounded-xl p-2 shadow-sm">
               <h3 className="text-[11px] font-bold text-slate-400 uppercase tracking-widest px-4 py-3">Core Modules</h3>
               <div className="space-y-0.5">
-                 {coreModules.map(({ moduleId, displayState }) => {
-                   // Map module IDs to display labels
-                   const labels: Record<string, string> = {
-                     grades: 'Grade Structure',
-                     subjects: 'Subject Registry',
-                     schemes: 'Assessment Schemes',
-                     staff: 'Staff Directory',
-                     terms: 'Term Planning',
-                   };
-                   return (
-                     <button 
-                       key={moduleId} 
-                       disabled={displayState.ctaDisabled}
-                       className={cn(
-                         "w-full text-left px-4 py-2.5 text-[13px] font-medium rounded-lg flex justify-between items-center group transition-all",
-                         displayState.state === 'available' && "hover:text-indigo-600 hover:bg-indigo-50/50",
-                         displayState.state === 'restricted' && "hover:text-amber-600 hover:bg-amber-50/50",
-                         displayState.state === 'locked' && "opacity-30 grayscale cursor-not-allowed"
-                       )}
-                     >
-                       <span>{labels[moduleId] || moduleId}</span>
-                       <span className="flex items-center gap-1">
-                         {displayState.state === 'restricted' && (
-                           <span className={cn("text-[10px] px-1.5 py-0.5 rounded", displayState.badgeColor)}>
-                             {displayState.badge}
-                           </span>
-                         )}
-                         <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-indigo-600" />
-                       </span>
-                     </button>
-                   );
-                 })}
+                 {coreModules.map(({ moduleId, state, ctaDisabled }) => {
+                    // Map module IDs to display labels
+                    const labels: Record<string, string> = {
+                      grades: 'Grade Structure',
+                      subjects: 'Subject Registry',
+                      schemes: 'Assessment Schemes',
+                      terms: 'Term Planning',
+                      mappings: 'Curriculum Mapping',
+                    };
+                    return (
+                      <button 
+                        key={moduleId} 
+                        disabled={ctaDisabled}
+                        className={cn(
+                          "w-full text-left px-4 py-2.5 text-[13px] font-medium rounded-lg flex justify-between items-center group transition-all",
+                          state === 'available' && "hover:bg-indigo-50 hover:text-indigo-700",
+                          state === 'restricted' && "hover:bg-amber-50 hover:text-amber-700",
+                          state === 'locked' && "opacity-30 grayscale cursor-not-allowed"
+                        )}
+                      >
+                        <span>{labels[moduleId] || moduleId}</span>
+                        <span className={cn("text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-wide",
+                          state === 'available' && "bg-emerald-100 text-emerald-700",
+                          state === 'restricted' && "bg-amber-100 text-amber-700",
+                          state === 'locked' && "bg-slate-100 text-slate-500"
+                        )}>
+                          {state === 'locked' ? 'Locked' : state === 'restricted' ? 'Limited' : 'Ready'}
+                        </span>
+                      </button>
+                    );
+                  })}
               </div>
            </div>
         </div>

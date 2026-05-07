@@ -1,91 +1,50 @@
-import { useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { useLaunchCenterStore } from '@/modules/launch-center/store/launch-center.store';
-import { getAcademicSetupStatusAction } from '@/modules/academic/actions/smart-actions';
-import { evaluateSystem } from '@/modules/academic/rules/truth.engine';
+// modules/academic/hooks/use-academic-system.ts
+
+'use client';
+
+import { useMemo } from 'react';
 import type { AcademicYear } from '@/modules/academic/types/academic.types';
-import type { EvaluatedSystem } from '@/modules/academic/rules/truth.engine';
+
+import { useLaunchCenter } from '@/modules/launch-center/hooks/use-launch-center';
+import { useLaunchCenterStore } from '@/modules/launch-center/store/launch-center.store';
+import { evaluateSystem } from '@/modules/academic/rules/truth.engine';
+import type { AcademicSetupData } from '@/modules/academic/actions/academic.actions';
 
 export function useAcademicSystem() {
+  const { data, isLoading, error } = useLaunchCenter();
   const viewingYearId = useLaunchCenterStore((s) => s.viewingYearId);
-  
-  // SSR safety - don't render until mounted
-  const [isMounted, setIsMounted] = useState(false);
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
 
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['academic', 'setup-status', viewingYearId],
-    queryFn: async () => {
-      const result = await getAcademicSetupStatusAction(viewingYearId || undefined);
-      if (!result.success || !result.data) {
-        throw new Error(result.error?.message || 'Failed to load system setup status');
-      }
-      return result.data;
-    },
-    staleTime: 5 * 60 * 1000,
-  });
+  const system = useMemo(() => {
+    if (!data) return null;
 
-  // SSR: Return consistent loading state
-  if (!isMounted || !data) {
-    return {
-      isLoading: true,
-      isError: false,
-      error: null,
-      isHydrated: false,
-      system: null as unknown as EvaluatedSystem,
-      allYears: [] as AcademicYear[],
-      workingYear: null as AcademicYear | null,
-      viewingYear: null as AcademicYear | null,
-      activeYear: null as AcademicYear | null,
-    };
-  }
+    return evaluateSystem({
+      year: data.workingYear,
+      global: data.global,
+      yearData: {
+        termsCount:    data.year.termsCount,
+        mappingsCount: data.year.mappingsCount,
+        sectionsCount: data.year.sectionsCount,
+      },
+    });
+  }, [data]);
 
-  const rawData = data as any;
-  const allYears = (rawData.allYears || []) as AcademicYear[];
-  const workingYear = (rawData.workingYear || null) as AcademicYear | null;
-  const activeYear = allYears.find(y => y.status === 'ACTIVE') || null;
-
-  // Resolve viewing context
-  const viewingYear = viewingYearId 
-    ? allYears.find(y => y.id === viewingYearId) || workingYear
-    : workingYear;
-
-  const systemState = evaluateSystem({
-    year: viewingYear,
-    system: { 
-      allYears, 
-      hasAnyYear: allYears.length > 0, 
-      hasActiveYear: !!activeYear 
-    },
-    global: {
-      gradesCount: rawData.stats?.gradesCount ?? 0,
-      subjectsCount: rawData.stats?.subjectsCount ?? 0,
-      schemesCount: rawData.stats?.schemesCount ?? 0,
-      hasAnyGrades: (rawData.stats?.gradesCount ?? 0) > 0,
-      hasAnySubjects: (rawData.stats?.subjectsCount ?? 0) > 0,
-      hasAnySchemes: (rawData.stats?.schemesCount ?? 0) > 0,
-    },
-    yearFlags: {
-      hasTerms: (rawData.stats?.termsCount ?? 0) > 0,
-      hasMappings: (rawData.stats?.mappingsCount ?? 0) > 0,
-      hasSections: (rawData.stats?.sectionsCount ?? 0) > 0,
-      termsCount: rawData.stats?.termsCount ?? 0,
-      mappingsCount: rawData.stats?.mappingsCount ?? 0,
-      sectionsCount: rawData.stats?.sectionsCount ?? 0,
-    }
-  });
+  const viewingYear = useMemo(() => {
+    if (!viewingYearId || !data?.system.allYears) return null;
+    return data.system.allYears.find((y: AcademicYear) => y.id === viewingYearId) ?? null;
+  }, [viewingYearId, data?.system.allYears]);
 
   return {
-    isLoading: false,
-    isError,
+    isLoading,
     error,
-    isHydrated: true,
-    system: systemState,
-    allYears,
-    workingYear,
-    activeYear,
+    system,
+
+    allYears: data?.system.allYears ?? [],
+    workingYear: data?.workingYear ?? null,
     viewingYear,
+    viewingYearId: viewingYearId ?? null,
+    currentYear: data?.currentYear ?? null,
+
+    global: data?.global ?? null,
+    yearData: data?.year ?? null,
   };
 }

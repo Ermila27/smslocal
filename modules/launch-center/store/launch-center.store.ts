@@ -1,68 +1,67 @@
-import { create } from 'zustand';
+// modules/launch-center/store/launch-center.store.ts
 
-// ==================== STORE INTERFACE ====================
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { AcademicYear } from '@/modules/academic/types/academic.types';
 
 interface LaunchCenterState {
-  // Pure UI Context
+  // UI intent only
   viewingYearId: string | null;
+  isHydrated: boolean;
   
-  // UI state
-  isLoading: boolean;
-  error: string | null;
+  // optional cache (for dropdown, UX)
+  allYears: AcademicYear[];
 }
 
 interface LaunchCenterActions {
   setViewingYearId: (id: string | null) => void;
-  
-  // UI state management
-  setLoading: (v: boolean) => void;
-  setError: (e: string | null) => void;
-  
-  // Reset
+  setAllYears: (years: AcademicYear[]) => void;
+  markHydrated: () => void;
   reset: () => void;
 }
 
-type StoreType = LaunchCenterState & LaunchCenterActions;
+type Store = LaunchCenterState & LaunchCenterActions;
 
-// ==================== STORE ====================
-
-export const useLaunchCenterStore = create<StoreType>()((set) => ({
-  // Pure UI Context (Default)
-  viewingYearId: null,
-  
-  // UI state
-  isLoading: false,
-  error: null,
-
-  // ========== ACTIONS ==========
-
-  setViewingYearId: (id) => set({ viewingYearId: id }),
-
-  setLoading: (v) => set({ isLoading: v }),
-  setError: (e) => set({ error: e }),
-
-  // ========== RESET ==========
-
-  reset: () =>
-    set({
+export const useLaunchCenterStore = create<Store>()(
+  persist(
+    (set, get) => ({
+      // ================= STATE =================
       viewingYearId: null,
-      isLoading: false,
-      error: null,
+      isHydrated: false,
+      allYears: [],
+
+      // ================= ACTIONS =================
+
+      markHydrated: () => set({ isHydrated: true }),
+
+      setViewingYearId: (id) => {
+        set({ viewingYearId: id });
+      },
+
+      setAllYears: (years) => {
+        const { viewingYearId } = get();
+        
+        // 🚫 prevent invalid selected year
+        const isValid = years.some((y) => y.id === viewingYearId);
+        
+        set({
+          allYears: years,
+          viewingYearId: isValid ? viewingYearId : null,
+        });
+      },
+
+      reset: () => {
+        set({
+          viewingYearId: null,
+          allYears: [],
+          isHydrated: false,
+        });
+      },
     }),
-}));
-
-// ==================== CONVENIENCE HOOKS ====================
-
-export function useViewingYearId() {
-  return useLaunchCenterStore((s) => s.viewingYearId);
-}
-
-// Keep constants for reference if needed
-export const YearPhase = {
-  PLANNING: 'PLANNING',
-  REGISTRATION: 'REGISTRATION',
-  ACTIVE: 'ACTIVE',
-  FINALIZED: 'FINALIZED',
-  ARCHIVED: 'ARCHIVED',
-} as const;
-export type YearPhase = typeof YearPhase[keyof typeof YearPhase];
+    {
+      name: 'smslocal-academic-year',
+      // Only persist viewingYearId — allYears and isHydrated come from API
+      partialize: (state) => ({ viewingYearId: state.viewingYearId }),
+    }
+  )
+);

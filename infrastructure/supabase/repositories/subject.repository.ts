@@ -81,10 +81,11 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
       .select("id")
       .eq("grade_id", dto.grade_id)
       .eq("subject_id", dto.subject_id)
+      .eq("academic_year_id", dto.academic_year_id)
       .maybeSingle();
 
     if (existing) {
-      throw new Error("This subject is already linked to this grade");
+      throw new Error("This subject is already linked to this grade for the selected year");
     }
     
     if (!dto.scheme_id) {
@@ -99,6 +100,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
       .insert({
         grade_id: dto.grade_id,
         subject_id: dto.subject_id,
+        academic_year_id: dto.academic_year_id,
         scheme_id: dto.scheme_id,
         is_optional: dto.is_optional ?? false,
         stream_type: dto.stream_type,
@@ -272,21 +274,20 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
     };
   }
 
-  // ====================== Grade-Subject Linking ======================
-
-  async unlinkGradeSubject(gradeId: string, subjectId: string): Promise<void> {
+  async unlinkGradeSubject(gradeId: string, subjectId: string, yearId: string): Promise<void> {
     const supabase = await this.getClient();
 
     const { error } = await supabase
       .from("grade_subject_schemes")
       .delete()
       .eq("grade_id", gradeId)
-      .eq("subject_id", subjectId);
+      .eq("subject_id", subjectId)
+      .eq("academic_year_id", yearId);
 
     if (error) throw new Error(`Failed to unlink subject: ${error.message}`);
   }
 
-  async getSubjectsByGrade(gradeId: string): Promise<Subject[]> {
+  async getSubjectsByGrade(gradeId: string, yearId: string): Promise<Subject[]> {
     const supabase = await this.getClient();
 
     const { data, error } = await supabase
@@ -303,7 +304,8 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
           updated_at
         )
       `)
-      .eq("grade_id", gradeId);
+      .eq("grade_id", gradeId)
+      .eq("academic_year_id", yearId);
 
     if (error) throw new Error(`Failed to fetch grade subjects: ${error.message}`);
     
@@ -337,7 +339,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
     return data || [];
   }
 
-  async getGradeSubjectScheme(gradeId: string, subjectId: string): Promise<GradeSubjectScheme | null> {
+  async getGradeSubjectScheme(gradeId: string, subjectId: string, yearId: string): Promise<GradeSubjectScheme | null> {
     const supabase = await this.getClient();
 
     const { data, error } = await supabase
@@ -345,6 +347,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
       .select("*")
       .eq("grade_id", gradeId)
       .eq("subject_id", subjectId)
+      .eq("academic_year_id", yearId)
       .maybeSingle();
 
     if (error && error.code !== 'PGRST116') {
@@ -353,9 +356,10 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
     return data as unknown as GradeSubjectScheme | null;
   }
 
-  async getGradeSubjectDetails(gradeId: string): Promise<any[]> {
+  async getGradeCurriculumDetails(gradeId: string, yearId: string): Promise<GradeCurriculumDetail[]> {
     const supabase = await this.getClient();
 
+    // Single optimized query with joins
     const { data, error } = await supabase
       .from("grade_subject_schemes")
       .select(`
@@ -365,53 +369,93 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
         is_optional,
         is_active,
         stream_type,
-        effective_from,
-        effective_until,
-        created_at,
-        updated_at,
-        subjects!inner (
+        subjects (
           id,
           name,
           code,
           category,
-          is_core,
-          is_active
+          is_core
         ),
-        grades!inner (
-          id,
-          level_name
-        ),
-        assessment_schemes!inner (
+        assessment_schemes (
           id,
           name
         )
       `)
-      .eq("grade_id", gradeId);
+      .eq("grade_id", gradeId)
+      .eq("academic_year_id", yearId);
 
-    if (error) throw new Error(`Failed to fetch grade subjects: ${error.message}`);
+    if (error) {
+      console.error('Repository Error (getGradeCurriculumDetails):', error);
+      throw new Error(`DATABASE_ERROR: ${error.message}`);
+    }
 
-    return (data || []).map((row: any) => ({
+    if (!data || data.length === 0) return [];
+
+    // Get all assignments for these mappings to check for assignments in one go
+    const mappingIds = data.map(d => d.id);
+    
+    const { data: assignments } = await supabase
+      .from("assignments")
+      .select("grade_subject_id")
+      .in("grade_subject_id", mappingIds);
+
+    const assignedIds = new Set((assignments || []).map((a: any) => a.grade_subject_id));
+    
+    return data.map((row: any) => ({
       id: row.id,
       grade_id: row.grade_id,
       subject_id: row.subject_id,
-      is_optional: row.is_optional,
-      is_active: row.is_active,
-      stream_type: row.stream_type,
-      effective_from: row.effective_from,
-      effective_until: row.effective_until,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
       subject_name: row.subjects?.name,
       subject_code: row.subjects?.code,
       subject_category: row.subjects?.category || 'other',
-      grade_name: row.grades?.level_name,
+      is_core: row.subjects?.is_core ?? false,
+      is_optional: row.is_optional,
+      stream_type: row.stream_type,
+      scheme_id: row.assessment_schemes?.id,
       scheme_name: row.assessment_schemes?.name,
+      is_active: row.is_active,
+      has_assignments: assignedIds.has(row.id),
+    }));
+  }
+
+  async getAvailableSubjectsForGrade(gradeId: string, yearId: string): Promise<Subject[]> {
+    const supabase = await this.getClient();
+
+    // Step 1: Get IDs of already linked subjects for this year
+    const { data: linked } = await supabase
+      .from("grade_subject_schemes")
+      .select("subject_id")
+      .eq("grade_id", gradeId)
+      .eq("academic_year_id", yearId);
+
+    const linkedIds = (linked || []).map(l => l.subject_id);
+
+    // Step 2: Get all active subjects NOT in that list
+    let query = supabase
+      .from("subjects")
+      .select("*")
+      .eq("is_active", true)
+      .order("name");
+
+    if (linkedIds.length > 0) {
+      query = query.not("id", "in", `(${linkedIds.join(',')})`);
+    }
+
+    const { data, error } = await query;
+
+    if (error) throw new Error(`Failed to fetch available subjects: ${error.message}`);
+    
+    return (data || []).map(d => ({
+      ...d,
+      category: (d.category || 'other') as any,
+      is_core: d.is_core ?? false,
+      is_active: true,
     }));
   }
 
   // ====================== Stats & Views ======================
 
-  async getGradeWithSubjects(gradeId: string): Promise<GradeWithSubjects | null> {
+  async getGradeWithSubjects(gradeId: string, yearId: string): Promise<GradeWithSubjects | null> {
     const supabase = await this.getClient();
 
     // Get grade info
@@ -445,7 +489,8 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
           updated_at
         )
       `)
-      .eq("grade_id", gradeId);
+      .eq("grade_id", gradeId)
+      .eq("academic_year_id", yearId);
 
     if (linkError) throw new Error(`Failed to fetch links: ${linkError.message}`);
 
@@ -571,7 +616,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
 
   // ====================== Batch Operations ======================
 
-  async batchLinkSubjects(gradeId: string, subjectIds: string[], schemeId: string): Promise<{ created: number; skipped: number }> {
+  async batchLinkSubjects(gradeId: string, subjectIds: string[], schemeId: string, yearId: string): Promise<{ created: number; skipped: number }> {
     const supabase = await this.getClient();
     let created = 0;
     let skipped = 0;
@@ -580,7 +625,8 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
     const { data: existing } = await supabase
       .from("grade_subject_schemes")
       .select("subject_id")
-      .eq("grade_id", gradeId);
+      .eq("grade_id", gradeId)
+      .eq("academic_year_id", yearId);
 
     const existingIds = new Set((existing || []).map((s: any) => s.subject_id));
 
@@ -598,6 +644,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
         .insert({
           grade_id: gradeId,
           subject_id: subjectId,
+          academic_year_id: yearId,
           scheme_id: schemeId,
         });
 
@@ -662,9 +709,10 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
   }
 
   async updateGradeSubjectScheme(
-    gradeId: string,
-    subjectId: string,
-    newSchemeId: string,
+    grade_id: string,
+    subject_id: string,
+    new_scheme_id: string,
+    year_id: string,
     options?: { skipMarksCheck?: boolean }
   ): Promise<{ updated: boolean; warnings?: string[] }> {
     const supabase = await this.getClient();
@@ -674,12 +722,13 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
     const { data: gsRecord, error: gsError } = await supabase
       .from("grade_subject_schemes")
       .select("*, subjects(stream_type)")
-      .eq("grade_id", gradeId)
-      .eq("subject_id", subjectId)
+      .eq("grade_id", grade_id)
+      .eq("subject_id", subject_id)
+      .eq("academic_year_id", year_id)
       .single();
 
     if (gsError || !gsRecord) {
-      throw new Error("Grade subject mapping not found");
+      throw new Error("Grade subject mapping not found for the selected year");
     }
 
     // 2. Check if marks exist (Data Entry Lock)
@@ -731,7 +780,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
       const { data: newScheme, error: schemeError } = await supabase
         .from("assessment_schemes")
         .select("name")
-        .eq("id", newSchemeId)
+        .eq("id", new_scheme_id)
         .single();
 
       if (schemeError) {
@@ -754,19 +803,40 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
     }
 
     // Ensure the new scheme is fully complete before allowing the switch
-    await this.validateSchemeComplete(newSchemeId);
+    await this.validateSchemeComplete(new_scheme_id);
 
     // 5. Perform the update
     const { error: updateError } = await supabase
       .from("grade_subject_schemes")
-      .update({ scheme_id: newSchemeId })
-      .eq("grade_id", gradeId)
-      .eq("subject_id", subjectId);
+      .update({ scheme_id: new_scheme_id })
+      .eq("grade_id", grade_id)
+      .eq("subject_id", subject_id)
+      .eq("academic_year_id", year_id);
 
     if (updateError) {
       throw new Error(`Failed to update scheme: ${updateError.message}`);
     }
 
     return { updated: true, warnings: warnings.length > 0 ? warnings : undefined };
+  }
+
+  async updateGradeSubjectStreamType(
+    gradeId: string,
+    subjectId: string,
+    yearId: string,
+    streamType: any
+  ): Promise<void> {
+    const supabase = await this.getClient();
+
+    const { error } = await supabase
+      .from("grade_subject_schemes")
+      .update({ stream_type: streamType })
+      .eq("grade_id", gradeId)
+      .eq("subject_id", subjectId)
+      .eq("academic_year_id", yearId);
+
+    if (error) {
+      throw new Error(`Failed to update stream type: ${error.message}`);
+    }
   }
 }

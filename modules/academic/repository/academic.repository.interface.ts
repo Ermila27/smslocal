@@ -45,8 +45,8 @@ export interface IAcademicRepository {
   createGrade(dto: CreateGradeDto): Promise<Grade>;
   getAllGrades(): Promise<Grade[]>;
   getGradeById(gradeId: string): Promise<Grade | null>;
-  getGradesWithStats(): Promise<GradeWithStats[]>;
-  getGradeWithStats(gradeId: string): Promise<GradeWithStats | null>;
+  getGradesWithStats(yearId?: string): Promise<GradeWithStats[]>;
+  getGradeWithStats(gradeId: string, yearId?: string): Promise<GradeWithStats | null>;
   updateGrade(gradeId: string, levelName: string): Promise<Grade>;
   toggleGradeStatus(gradeId: string): Promise<Grade>;
   gradeHasAssignments(gradeId: string): Promise<boolean>;
@@ -54,7 +54,7 @@ export interface IAcademicRepository {
 
   // ====================== Section ======================
   createSection(dto: CreateSectionDto): Promise<Section>;
-  getSectionsByGrade(gradeId: string): Promise<Section[]>;
+  getSectionsByGrade(gradeId: string, yearId?: string): Promise<Section[]>;
   getSectionWithStats(sectionId: string): Promise<SectionWithStats | null>;
   getSectionById(sectionId: string): Promise<Section | null>;
 

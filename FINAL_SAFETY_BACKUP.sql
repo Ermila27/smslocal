@@ -19,66 +19,17 @@ CREATE SCHEMA IF NOT EXISTS "public";
 ALTER SCHEMA "public" OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."activate_academic_year"("p_year_id" "uuid") RETURNS "void"
-    LANGUAGE "plpgsql"
-    AS $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM academic_years 
-    WHERE status = 'ACTIVE' AND id != p_year_id
-  ) THEN
-    RAISE EXCEPTION 'Cannot activate. Another year is currently active. Please finalize it first.';
-  END IF;
-
-  UPDATE academic_years SET is_current = false;
-  
-  UPDATE academic_years 
-  SET status = 'ACTIVE', is_current = true 
-  WHERE id = p_year_id;
-END;
-$$;
-
-
-ALTER FUNCTION "public"."activate_academic_year"("p_year_id" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."create_term"("p_academic_year_id" "uuid", "p_term_number" integer) RETURNS "uuid"
     LANGUAGE "plpgsql"
     AS $$
-DECLARE
-  v_year_status VARCHAR;
-  v_exists_count INTEGER;
-  v_new_term_id UUID;
+DECLARE v_year_status VARCHAR; v_exists_count INTEGER; v_new_term_id UUID;
 BEGIN
-  -- Get year status
-  SELECT status INTO v_year_status 
-  FROM academic_years 
-  WHERE id = p_academic_year_id;
-  
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Academic year not found';
-  END IF;
-
-  -- Guard: Year must allow term creation
-  IF v_year_status IN ('FINALIZED', 'ARCHIVED') THEN
-    RAISE EXCEPTION 'Cannot create term. Year is %', v_year_status;
-  END IF;
-
-  -- Check if term number exists
-  SELECT COUNT(*) INTO v_exists_count 
-  FROM terms 
-  WHERE academic_year_id = p_academic_year_id 
-    AND term_number = p_term_number;
-  
-  IF v_exists_count > 0 THEN
-    RAISE EXCEPTION 'Term % already exists for this year', p_term_number;
-  END IF;
-
-  -- Create term
-  INSERT INTO terms (academic_year_id, term_number, status)
-  VALUES (p_academic_year_id, p_term_number, 'upcoming')
-  RETURNING id INTO v_new_term_id;
-
+  SELECT status INTO v_year_status FROM academic_years WHERE id = p_academic_year_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Academic year not found'; END IF;
+  IF v_year_status IN ('FINALIZED', 'ARCHIVED') THEN RAISE EXCEPTION 'Cannot create term. Year is %', v_year_status; END IF;
+  SELECT COUNT(*) INTO v_exists_count FROM terms WHERE academic_year_id = p_academic_year_id AND term_number = p_term_number;
+  IF v_exists_count > 0 THEN RAISE EXCEPTION 'Term % already exists', p_term_number; END IF;
+  INSERT INTO terms (academic_year_id, term_number, status) VALUES (p_academic_year_id, p_term_number, 'upcoming') RETURNING id INTO v_new_term_id;
   RETURN v_new_term_id;
 END;
 $$;
@@ -87,20 +38,163 @@ $$;
 ALTER FUNCTION "public"."create_term"("p_academic_year_id" "uuid", "p_term_number" integer) OWNER TO "postgres";
 
 
-CREATE OR REPLACE FUNCTION "public"."generate_staff_id"() RETURNS "text"
+CREATE OR REPLACE FUNCTION "public"."fn_can_activate_year"("p_year_id" "uuid") RETURNS boolean
     LANGUAGE "plpgsql"
     AS $$
 DECLARE
-    current_year TEXT := to_char(CURRENT_DATE, 'YYYY');
-    next_val INT;
+    v_year_status varchar;
+    v_term_count integer;
+    v_grade_count integer;
+    v_subject_count integer;
+    v_scheme_count integer;
+    v_mapping_count integer;
 BEGIN
-    INSERT INTO id_counters (year, staff_seq)
-    VALUES (current_year, 1)
-    ON CONFLICT (year)
-    DO UPDATE SET staff_seq = id_counters.staff_seq + 1
-    RETURNING staff_seq INTO next_val;
+    -- Must be REGISTRATION to transition to ACTIVE
+    SELECT status INTO v_year_status FROM academic_years WHERE id = p_year_id;
+    IF v_year_status != 'REGISTRATION' THEN RETURN false; END IF;
+    
+    -- Must have: terms, grades, subjects, schemes, AND mappings
+    SELECT COUNT(*), 0, 0, 0, 0
+    INTO v_term_count, v_grade_count, v_subject_count, v_scheme_count, v_mapping_count
+    FROM terms WHERE academic_year_id = p_year_id;
+    
+    SELECT COUNT(*) INTO v_grade_count FROM grades WHERE is_active = true;
+    SELECT COUNT(*) INTO v_subject_count FROM subjects WHERE is_active = true;
+    SELECT COUNT(*) INTO v_scheme_count FROM assessment_schemes WHERE is_active = true;
+    
+    -- THE CRITICAL ONE: Assessment mapping (Grade + Subject + Scheme)
+    SELECT COUNT(*) INTO v_mapping_count 
+    FROM grade_subject_schemes 
+    WHERE is_active = true;
+    
+    RETURN v_term_count >= 1 
+       AND v_grade_count >= 1 
+       AND v_subject_count >= 1 
+       AND v_scheme_count >= 1
+       AND v_mapping_count >= 1;
+END;
+$$;
 
-    RETURN 'STF/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
+
+ALTER FUNCTION "public"."fn_can_activate_year"("p_year_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."fn_can_open_registration"("p_year_id" "uuid") RETURNS boolean
+    LANGUAGE "plpgsql"
+    AS $$
+DECLARE
+    v_term_count integer;
+    v_year_status varchar;
+BEGIN
+    -- Must be PLANNING to transition to REGISTRATION
+    SELECT status INTO v_year_status FROM academic_years WHERE id = p_year_id;
+    IF v_year_status != 'PLANNING' THEN RETURN false; END IF;
+    
+    -- Must have at least 1 term defined
+    SELECT COUNT(*) INTO v_term_count 
+    FROM terms WHERE academic_year_id = p_year_id;
+    
+    RETURN v_term_count >= 1;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."fn_can_open_registration"("p_year_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."fn_get_grades_stats"("p_year_id" "uuid") RETURNS TABLE("id" "uuid", "level_name" character varying, "is_active" boolean, "created_at" timestamp with time zone, "updated_at" timestamp with time zone, "education_level" character varying, "display_order" integer, "sections_count" bigint, "students_count" bigint, "is_configured" boolean)
+    LANGUAGE "plpgsql"
+    AS $$
+BEGIN
+    RETURN QUERY
+    SELECT 
+        g.id,
+        g.level_name,
+        g.is_active,
+        g.created_at,
+        g.updated_at,
+        g.education_level,
+        g.display_order,
+        
+        -- Count only sections associated with this specific academic year
+        (SELECT COUNT(*) FROM sections s WHERE s.grade_id = g.id AND s.academic_year_id = p_year_id AND s.is_active = true) AS sections_count,
+        
+        -- Count only students enrolled in sections belonging to this year
+        (
+            SELECT COUNT(*) 
+            FROM enrollments e 
+            JOIN sections s ON e.section_id = s.id 
+            WHERE s.grade_id = g.id AND s.academic_year_id = p_year_id AND e.status = 'Current'
+        ) AS students_count,
+        
+        -- A grade is "configured" if it has at least one active subject mapping
+        (SELECT COUNT(*) > 0 FROM grade_subject_schemes gss WHERE gss.grade_id = g.id AND gss.is_active = true) AS is_configured
+
+    FROM grades g
+    ORDER BY g.display_order;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."fn_get_grades_stats"("p_year_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."fn_get_setup_status"("p_year_id" "uuid") RETURNS "jsonb"
+    LANGUAGE "plpgsql"
+    AS $$
+DECLARE
+    v_year academic_years%ROWTYPE;
+    v_result jsonb;
+    v_term_count integer;
+    v_grade_count integer;
+    v_subject_count integer;
+    v_scheme_count integer;
+    v_mapping_count integer;
+BEGIN
+    SELECT * INTO v_year FROM academic_years WHERE id = p_year_id;
+    
+    SELECT COUNT(*) INTO v_term_count FROM terms WHERE academic_year_id = p_year_id;
+    SELECT COUNT(*) INTO v_grade_count FROM grades WHERE is_active = true;
+    SELECT COUNT(*) INTO v_subject_count FROM subjects WHERE is_active = true;
+    SELECT COUNT(*) INTO v_scheme_count FROM assessment_schemes WHERE is_active = true;
+    SELECT COUNT(*) INTO v_mapping_count FROM grade_subject_schemes WHERE is_active = true;
+    
+    v_result := jsonb_build_object(
+        'year_id', v_year.id,
+        'year_label', v_year.label,
+        'current_status', v_year.status,
+        'is_current', v_year.is_current,
+        'terms_count', v_term_count,
+        'grades_count', v_grade_count,
+        'subjects_count', v_subject_count,
+        'schemes_count', v_scheme_count,
+        'mappings_count', v_mapping_count,
+        'can_open_registration', fn_can_open_registration(p_year_id),
+        'can_activate', fn_can_activate_year(p_year_id),
+        'missing', jsonb_build_array(
+            CASE WHEN v_term_count = 0 THEN 'terms' END,
+            CASE WHEN v_grade_count = 0 THEN 'grades' END,
+            CASE WHEN v_subject_count = 0 THEN 'subjects' END,
+            CASE WHEN v_scheme_count = 0 THEN 'assessment_schemes' END,
+            CASE WHEN v_mapping_count = 0 THEN 'assessment_mapping' END
+        )
+    );
+    
+    RETURN v_result;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."fn_get_setup_status"("p_year_id" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."generate_staff_id"() RETURNS "text"
+    LANGUAGE "plpgsql"
+    AS $$
+DECLARE current_year TEXT := to_char(CURRENT_DATE, 'YYYY'); next_val INT;
+BEGIN
+  INSERT INTO id_counters (year, staff_seq) VALUES (current_year, 1) ON CONFLICT (year) DO UPDATE SET staff_seq = id_counters.staff_seq + 1 RETURNING staff_seq INTO next_val;
+  RETURN 'STF/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
 END;
 $$;
 
@@ -111,17 +205,10 @@ ALTER FUNCTION "public"."generate_staff_id"() OWNER TO "postgres";
 CREATE OR REPLACE FUNCTION "public"."generate_student_id"() RETURNS "text"
     LANGUAGE "plpgsql"
     AS $$
-DECLARE
-    current_year TEXT := to_char(CURRENT_DATE, 'YYYY');
-    next_val INT;
+DECLARE current_year TEXT := to_char(CURRENT_DATE, 'YYYY'); next_val INT;
 BEGIN
-    INSERT INTO id_counters (year, student_seq)
-    VALUES (current_year, 1)
-    ON CONFLICT (year)
-    DO UPDATE SET student_seq = id_counters.student_seq + 1
-    RETURNING student_seq INTO next_val;
-
-    RETURN 'NSR/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
+  INSERT INTO id_counters (year, student_seq) VALUES (current_year, 1) ON CONFLICT (year) DO UPDATE SET student_seq = id_counters.student_seq + 1 RETURNING student_seq INTO next_val;
+  RETURN 'NSR/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
 END;
 $$;
 
@@ -212,7 +299,7 @@ BEGIN
   -- Map level to display name
   v_level_display := CASE p_level
     WHEN 'kindergarten' THEN 'Kindergarten (KG-1 to KG-3)'
-    WHEN 'primary' THEN 'Primary (Grade 1 to Grade 8)'
+    WHEN 'primary' THEN 'Primary (Grade 1 to Grade 5)'
     WHEN 'middle' THEN 'Middle (Grade 6 to Grade 8)'
     WHEN 'highschool' THEN 'High School (Grade 9 to Grade 12)'
     WHEN 'kg-to-8' THEN 'KG to Grade 8 (KG-1 to Grade 8)'
@@ -302,11 +389,9 @@ BEGIN
     v_ed_level := v_grade->>'level';
     v_order := (v_grade->>'order')::INT;
     
-    -- Check if exists
     IF NOT EXISTS(SELECT 1 FROM grades WHERE level_name = v_name) THEN
       INSERT INTO grades (level_name, education_level, display_order)
       VALUES (v_name, v_ed_level, v_order);
-      
       v_created := array_append(v_created, v_name);
       v_total_created := v_total_created + 1;
     ELSE
@@ -314,7 +399,6 @@ BEGIN
     END IF;
   END LOOP;
 
-  -- Return result
   RETURN jsonb_build_object(
     'level', v_level_display,
     'total_created', v_total_created,
@@ -332,10 +416,7 @@ ALTER FUNCTION "public"."seed_grade_level"("p_level" "text", "p_dry_run" boolean
 CREATE OR REPLACE FUNCTION "public"."set_updated_at"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     AS $$
-BEGIN
-  NEW.updated_at = now();
-  RETURN NEW;
-END;
+BEGIN NEW.updated_at = now(); RETURN NEW; END;
 $$;
 
 
@@ -346,31 +427,50 @@ CREATE OR REPLACE FUNCTION "public"."transition_academic_year_status"("p_year_id
     LANGUAGE "plpgsql"
     AS $$
 DECLARE
-  v_current_status VARCHAR;
+    v_current_status text;
+    v_year_label text;
+    v_can_proceed boolean := false;
 BEGIN
-  -- Get current status
-  SELECT status INTO v_current_status FROM academic_years WHERE id = p_year_id;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Academic year not found: %', p_year_id;
-  END IF;
+    -- 1. LOCK & LOAD
+    SELECT status, label INTO v_current_status, v_year_label
+    FROM academic_years WHERE id = p_year_id FOR UPDATE;
 
-  -- Validate transition order
-  IF v_current_status = 'PLANNING' AND p_new_status NOT IN ('REGISTRATION') THEN
-    RAISE EXCEPTION 'Invalid transition from % to %', v_current_status, p_new_status;
-  ELSIF v_current_status = 'REGISTRATION' AND p_new_status NOT IN ('ACTIVE') THEN
-    RAISE EXCEPTION 'Invalid transition from % to %', v_current_status, p_new_status;
-  ELSIF v_current_status = 'ACTIVE' AND p_new_status NOT IN ('FINALIZED') THEN
-    RAISE EXCEPTION 'Invalid transition from % to %', v_current_status, p_new_status;
-  ELSIF v_current_status = 'FINALIZED' AND p_new_status NOT IN ('ARCHIVED') THEN
-    RAISE EXCEPTION 'Invalid transition from % to %', v_current_status, p_new_status;
-  END IF;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Academic year not found'; END IF;
 
-  -- Update status. When going to FINALIZED, also set is_current=false
-  IF p_new_status = 'FINALIZED' THEN
-    UPDATE academic_years SET status = p_new_status, is_current = false WHERE id = p_year_id;
-  ELSE
-    UPDATE academic_years SET status = p_new_status WHERE id = p_year_id;
-  END IF;
+    -- 2. VALIDATE BEFORE TRANSITION
+    IF p_new_status = 'REGISTRATION' THEN
+        IF NOT fn_can_open_registration(p_year_id) THEN
+            RAISE EXCEPTION 'Cannot open registration. Define at least 1 term for %.', v_year_label;
+        END IF;
+        
+        -- GUARD: No other year in registration
+        IF EXISTS (SELECT 1 FROM academic_years WHERE status = 'REGISTRATION' AND id != p_year_id) THEN
+            RAISE EXCEPTION 'Registration is already open for another year.';
+        END IF;
+        
+    ELSIF p_new_status = 'ACTIVE' THEN
+        IF NOT fn_can_activate_year(p_year_id) THEN
+            RAISE EXCEPTION 'Cannot activate %. Complete setup: need grades, subjects, schemes, and assessment mapping.', v_year_label;
+        END IF;
+        
+        -- GUARD: No other year active
+        IF EXISTS (SELECT 1 FROM academic_years WHERE status = 'ACTIVE' AND id != p_year_id) THEN
+            RAISE EXCEPTION 'Cannot activate %. Another year is ACTIVE. Finalize it first.', v_year_label;
+        END IF;
+    END IF;
+
+    -- 3. EXECUTE TRANSITION
+    IF p_new_status = 'ACTIVE' THEN
+        UPDATE academic_years SET is_current = false WHERE id != p_year_id;
+        UPDATE academic_years SET status = 'ACTIVE', is_current = true WHERE id = p_year_id;
+    ELSIF p_new_status = 'REGISTRATION' THEN
+        UPDATE academic_years SET status = 'REGISTRATION', is_current = false WHERE id = p_year_id;
+    ELSIF p_new_status IN ('FINALIZED', 'ARCHIVED', 'PLANNING') THEN
+        UPDATE academic_years SET status = p_new_status, is_current = false WHERE id = p_year_id;
+    ELSE
+        RAISE EXCEPTION 'Invalid status: %', p_new_status;
+    END IF;
+
 END;
 $$;
 
@@ -378,75 +478,36 @@ $$;
 ALTER FUNCTION "public"."transition_academic_year_status"("p_year_id" "uuid", "p_new_status" character varying) OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."transition_academic_year_status"("pnewstatus" character varying, "pyearid" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql"
+    AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM academic_years WHERE id = pYearId) THEN
+    RAISE EXCEPTION 'Academic year not found.';
+  END IF;
+
+  IF pNewStatus = 'FINALIZED' THEN
+    UPDATE academic_years SET status = pNewStatus, is_current = false WHERE id = pYearId;
+  ELSE
+    UPDATE academic_years SET status = pNewStatus WHERE id = pYearId;
+  END IF;
+END;
+$$;
+
+
+ALTER FUNCTION "public"."transition_academic_year_status"("pnewstatus" character varying, "pyearid" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."transition_term_status"("p_term_id" "uuid", "p_new_status" character varying) RETURNS "void"
     LANGUAGE "plpgsql"
     AS $$
-DECLARE
-  v_current_status VARCHAR;
-  v_year_status VARCHAR;
-  v_academic_year_id UUID;
-  v_active_count INTEGER;
-  v_grading_count INTEGER;
+DECLARE v_current_status VARCHAR; v_year_status VARCHAR; v_academic_year_id UUID;
 BEGIN
-  -- Get current term status and year
-  SELECT status, academic_year_id INTO v_current_status, v_academic_year_id 
-  FROM terms 
-  WHERE id = p_term_id;
-  
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Term not found: %', p_term_id;
-  END IF;
-
-  -- Get year status
-  SELECT status INTO v_year_status 
-  FROM academic_years 
-  WHERE id = v_academic_year_id;
-  
-  -- Guard: Cannot modify term for finalized/archived years
-  IF v_year_status IN ('FINALIZED', 'ARCHIVED') THEN
-    RAISE EXCEPTION 'Cannot modify term. Year is already %', v_year_status;
-  END IF;
-
-  -- Guard: Validate transition order
-  IF v_current_status = 'upcoming' AND p_new_status NOT IN ('active') THEN
-    RAISE EXCEPTION 'Invalid transition from % to %. Can only go to active.', v_current_status, p_new_status;
-  ELSIF v_current_status = 'active' AND p_new_status NOT IN ('grading') THEN
-    RAISE EXCEPTION 'Invalid transition from % to %. Can only go to grading.', v_current_status, p_new_status;
-  ELSIF v_current_status = 'grading' AND p_new_status NOT IN ('closed') THEN
-    RAISE EXCEPTION 'Invalid transition from % to %. Can only go to closed.', v_current_status, p_new_status;
-  ELSIF v_current_status = 'closed' AND p_new_status NOT IN ('upcoming') THEN
-    RAISE EXCEPTION 'Term is closed. Cannot transition to %', p_new_status;
-  END IF;
-
-  -- Guard: Only one active term allowed
-  IF p_new_status = 'active' THEN
-    SELECT COUNT(*) INTO v_active_count 
-    FROM terms 
-    WHERE academic_year_id = v_academic_year_id 
-      AND status = 'active';
-    
-    IF v_active_count > 0 THEN
-      RAISE EXCEPTION 'Cannot have multiple active terms. Only one term can be active at a time.';
-    END IF;
-  END IF;
-
-  -- Guard: Only one grading term allowed
-  IF p_new_status = 'grading' THEN
-    SELECT COUNT(*) INTO v_grading_count 
-    FROM terms 
-    WHERE academic_year_id = v_academic_year_id 
-      AND status = 'grading';
-    
-    IF v_grading_count > 0 THEN
-      RAISE EXCEPTION 'Cannot have multiple grading terms. Only one term can be in grading at a time.';
-    END IF;
-  END IF;
-
-  -- Update status
-  UPDATE terms 
-  SET status = p_new_status, 
-      updated_at = NOW() 
-  WHERE id = p_term_id;
+  SELECT status, academic_year_id INTO v_current_status, v_academic_year_id FROM terms WHERE id = p_term_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Term not found'; END IF;
+  SELECT status INTO v_year_status FROM academic_years WHERE id = v_academic_year_id;
+  IF v_year_status IN ('FINALIZED', 'ARCHIVED') THEN RAISE EXCEPTION 'Cannot modify term. Year is %', v_year_status; END IF;
+  UPDATE terms SET status = p_new_status, updated_at = NOW() WHERE id = p_term_id;
 END;
 $$;
 
@@ -457,30 +518,11 @@ ALTER FUNCTION "public"."transition_term_status"("p_term_id" "uuid", "p_new_stat
 CREATE OR REPLACE FUNCTION "public"."validate_mark_score"() RETURNS "trigger"
     LANGUAGE "plpgsql"
     AS $$
-DECLARE
-  max_val NUMERIC;
+DECLARE max_val NUMERIC;
 BEGIN
-  -- Ensure component exists
-  SELECT max_mark INTO max_val
-  FROM assessment_components
-  WHERE id = NEW.component_id;
-
-  IF max_val IS NULL THEN
-    RAISE EXCEPTION 'Invalid component_id: %', NEW.component_id;
-  END IF;
-
-  -- Prevent negative values (extra safety)
-  IF NEW.raw_score IS NOT NULL AND NEW.raw_score < 0 THEN
-    RAISE EXCEPTION 'raw_score cannot be negative';
-  END IF;
-
-  -- Prevent exceeding max
-  IF NEW.raw_score IS NOT NULL AND NEW.raw_score > max_val THEN
-    RAISE EXCEPTION
-      'raw_score (%) exceeds max_mark (%) for component %',
-      NEW.raw_score, max_val, NEW.component_id;
-  END IF;
-
+  SELECT max_mark INTO max_val FROM assessment_components WHERE id = NEW.component_id;
+  IF max_val IS NULL THEN RAISE EXCEPTION 'Invalid component_id'; END IF;
+  IF NEW.raw_score IS NOT NULL AND NEW.raw_score > max_val THEN RAISE EXCEPTION 'raw_score (%) exceeds max_mark (%)', NEW.raw_score, max_val; END IF;
   RETURN NEW;
 END;
 $$;
@@ -499,8 +541,7 @@ CREATE TABLE IF NOT EXISTS "public"."academic_years" (
     "is_current" boolean DEFAULT false,
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
-    "status" character varying DEFAULT 'PLANNING'::character varying NOT NULL,
-    CONSTRAINT "academic_years_status_check" CHECK ((("status")::"text" = ANY ((ARRAY['PLANNING'::character varying, 'REGISTRATION'::character varying, 'ACTIVE'::character varying, 'FINALIZED'::character varying, 'ARCHIVED'::character varying])::"text"[])))
+    "status" character varying DEFAULT 'PLANNING'::character varying NOT NULL
 );
 
 
@@ -516,10 +557,7 @@ CREATE TABLE IF NOT EXISTS "public"."terms" (
     "end_date" "date",
     "is_locked" boolean DEFAULT false,
     "created_at" timestamp with time zone DEFAULT "now"(),
-    "updated_at" timestamp with time zone DEFAULT "now"(),
-    CONSTRAINT "terms_check" CHECK ((("end_date" IS NULL) OR ("start_date" IS NULL) OR ("end_date" >= "start_date"))),
-    CONSTRAINT "terms_status_check" CHECK ((("status")::"text" = ANY ((ARRAY['upcoming'::character varying, 'active'::character varying, 'grading'::character varying, 'closed'::character varying])::"text"[]))),
-    CONSTRAINT "terms_term_number_check" CHECK (("term_number" = ANY (ARRAY[1, 2, 3])))
+    "updated_at" timestamp with time zone DEFAULT "now"()
 );
 
 
@@ -549,9 +587,7 @@ CREATE TABLE IF NOT EXISTS "public"."assessment_components" (
     "max_mark" numeric(5,2) NOT NULL,
     "weight_percentage" integer NOT NULL,
     "created_at" timestamp with time zone DEFAULT "now"(),
-    "updated_at" timestamp with time zone DEFAULT "now"(),
-    CONSTRAINT "assessment_components_max_mark_check" CHECK (("max_mark" > (0)::numeric)),
-    CONSTRAINT "assessment_components_weight_percentage_check" CHECK ((("weight_percentage" > 0) AND ("weight_percentage" <= 100)))
+    "updated_at" timestamp with time zone DEFAULT "now"()
 );
 
 
@@ -590,26 +626,15 @@ CREATE TABLE IF NOT EXISTS "public"."enrollments" (
     "id" "uuid" DEFAULT "extensions"."uuid_generate_v4"() NOT NULL,
     "student_id" "uuid" NOT NULL,
     "section_id" "uuid" NOT NULL,
-    "academic_year_id" "uuid" NOT NULL,
     "status" character varying DEFAULT 'Active'::character varying NOT NULL,
     "final_average" numeric(5,2),
     "conduct_grade" character varying(2),
     "created_at" timestamp with time zone DEFAULT "now"(),
-    "updated_at" timestamp with time zone DEFAULT "now"(),
-    CONSTRAINT "enrollments_conduct_grade_check" CHECK ((("conduct_grade")::"text" = ANY ((ARRAY['A'::character varying, 'B'::character varying, 'C'::character varying, 'D'::character varying, 'F'::character varying])::"text"[]))),
-    CONSTRAINT "enrollments_status_check" CHECK ((("status")::"text" = ANY ((ARRAY['Active'::character varying, 'Promoted'::character varying, 'Failed'::character varying, 'Left'::character varying])::"text"[])))
+    "updated_at" timestamp with time zone DEFAULT "now"()
 );
 
 
 ALTER TABLE "public"."enrollments" OWNER TO "postgres";
-
-
-COMMENT ON COLUMN "public"."enrollments"."status" IS 'Active=studying now, Promoted=passed, Failed=repeat grade, Left=left school for any reason';
-
-
-
-COMMENT ON COLUMN "public"."enrollments"."conduct_grade" IS 'MoE behavior grade A-F, filled at end of year';
-
 
 
 CREATE TABLE IF NOT EXISTS "public"."grade_subject_schemes" (
@@ -623,16 +648,11 @@ CREATE TABLE IF NOT EXISTS "public"."grade_subject_schemes" (
     "effective_until" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"(),
     "updated_at" timestamp with time zone DEFAULT "now"(),
-    "stream_type" character varying(20),
-    CONSTRAINT "grade_subject_schemes_stream_type_check" CHECK ((("stream_type" IS NULL) OR (("stream_type")::"text" = ANY ((ARRAY['natural'::character varying, 'social'::character varying])::"text"[]))))
+    "stream_type" character varying(20)
 );
 
 
 ALTER TABLE "public"."grade_subject_schemes" OWNER TO "postgres";
-
-
-COMMENT ON COLUMN "public"."grade_subject_schemes"."stream_type" IS 'NULL = all streams, natural = Natural Science stream, social = Social Science stream';
-
 
 
 CREATE TABLE IF NOT EXISTS "public"."grades" (
@@ -642,8 +662,7 @@ CREATE TABLE IF NOT EXISTS "public"."grades" (
     "display_order" integer DEFAULT 0 NOT NULL,
     "is_active" boolean DEFAULT true,
     "created_at" timestamp with time zone DEFAULT "now"(),
-    "updated_at" timestamp with time zone DEFAULT "now"(),
-    CONSTRAINT "grades_education_level_check" CHECK ((("education_level")::"text" = ANY ((ARRAY['kindergarten'::character varying, 'primary'::character varying, 'middle'::character varying, 'highschool'::character varying])::"text"[])))
+    "updated_at" timestamp with time zone DEFAULT "now"()
 );
 
 
@@ -655,8 +674,7 @@ CREATE TABLE IF NOT EXISTS "public"."guardians" (
     "full_name" character varying NOT NULL,
     "phone" character varying,
     "relation" character varying,
-    "created_at" timestamp with time zone DEFAULT "now"(),
-    CONSTRAINT "guardians_relation_check" CHECK ((("relation")::"text" = ANY ((ARRAY['father'::character varying, 'mother'::character varying, 'guardian'::character varying])::"text"[])))
+    "created_at" timestamp with time zone DEFAULT "now"()
 );
 
 
@@ -664,9 +682,9 @@ ALTER TABLE "public"."guardians" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."id_counters" (
-    "year" "text" NOT NULL,
     "student_seq" integer DEFAULT 0,
-    "staff_seq" integer DEFAULT 0
+    "staff_seq" integer DEFAULT 0,
+    "year_id" "uuid" NOT NULL
 );
 
 
@@ -683,10 +701,7 @@ CREATE TABLE IF NOT EXISTS "public"."marks" (
     "recorded_by" "uuid",
     "change_history" "jsonb" DEFAULT '[]'::"jsonb",
     "created_at" timestamp with time zone DEFAULT "now"(),
-    "updated_at" timestamp with time zone DEFAULT "now"(),
-    CONSTRAINT "marks_check" CHECK ((((("status")::"text" = 'present'::"text") AND ("raw_score" IS NOT NULL)) OR ((("status")::"text" <> 'present'::"text") AND ("raw_score" IS NULL)))),
-    CONSTRAINT "marks_raw_score_check" CHECK (("raw_score" >= (0)::numeric)),
-    CONSTRAINT "marks_status_check" CHECK ((("status")::"text" = ANY ((ARRAY['present'::character varying, 'absent'::character varying, 'exempt'::character varying, 'makeup'::character varying, 'medical'::character varying])::"text"[])))
+    "updated_at" timestamp with time zone DEFAULT "now"()
 );
 
 
@@ -700,7 +715,8 @@ CREATE TABLE IF NOT EXISTS "public"."sections" (
     "max_capacity" integer DEFAULT 50,
     "is_active" boolean DEFAULT true,
     "created_at" timestamp with time zone DEFAULT "now"(),
-    "updated_at" timestamp with time zone DEFAULT "now"()
+    "updated_at" timestamp with time zone DEFAULT "now"(),
+    "academic_year_id" "uuid" NOT NULL
 );
 
 
@@ -743,36 +759,11 @@ CREATE TABLE IF NOT EXISTS "public"."staff" (
     "middle_name" character varying,
     "must_change_password" boolean DEFAULT true,
     "department" character varying,
-    "national_id" character varying,
-    CONSTRAINT "staff_role_check" CHECK ((("role")::"text" = ANY ((ARRAY['admin'::character varying, 'registrar'::character varying, 'teacher'::character varying])::"text"[])))
+    "national_id" character varying
 );
 
 
 ALTER TABLE "public"."staff" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."staff" IS 'Staff members with username-based login linked to Supabase auth.users';
-
-
-
-COMMENT ON COLUMN "public"."staff"."staff_id_string" IS 'Uses generate_staff_id() function to maintain sequence per year.';
-
-
-
-COMMENT ON COLUMN "public"."staff"."last_name" IS 'Last name - grandfather name (Ethiopian naming)';
-
-
-
-COMMENT ON COLUMN "public"."staff"."username" IS 'Login username (system generated initially, can be changed later by staff or admin)';
-
-
-
-COMMENT ON COLUMN "public"."staff"."middle_name" IS 'Middle name - father name (Ethiopian naming)';
-
-
-
-COMMENT ON COLUMN "public"."staff"."must_change_password" IS 'If true, user must change password on next login';
-
 
 
 CREATE TABLE IF NOT EXISTS "public"."student_guardians" (
@@ -800,28 +791,11 @@ CREATE TABLE IF NOT EXISTS "public"."students" (
     "is_active" boolean DEFAULT true,
     "deleted_at" timestamp with time zone,
     "created_at" timestamp with time zone DEFAULT "now"(),
-    "updated_at" timestamp with time zone DEFAULT "now"(),
-    CONSTRAINT "students_gender_check" CHECK ((("gender")::"text" = ANY ((ARRAY['Male'::character varying, 'Female'::character varying])::"text"[])))
+    "updated_at" timestamp with time zone DEFAULT "now"()
 );
 
 
 ALTER TABLE "public"."students" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."students" IS 'Student master record with Ethiopian naming convention';
-
-
-
-COMMENT ON COLUMN "public"."students"."first_name" IS 'Given name of the student';
-
-
-
-COMMENT ON COLUMN "public"."students"."father_name" IS 'Father name - Ethiopian naming standard (required)';
-
-
-
-COMMENT ON COLUMN "public"."students"."grand_father_name" IS 'Grandfather name - Ethiopian naming standard';
-
 
 
 CREATE TABLE IF NOT EXISTS "public"."subjects" (
@@ -832,16 +806,11 @@ CREATE TABLE IF NOT EXISTS "public"."subjects" (
     "is_core" boolean DEFAULT false,
     "is_active" boolean DEFAULT true,
     "created_at" timestamp with time zone DEFAULT "now"(),
-    "updated_at" timestamp with time zone DEFAULT "now"(),
-    CONSTRAINT "subjects_category_check" CHECK ((("category")::"text" = ANY ((ARRAY['languages'::character varying, 'sciences'::character varying, 'mathematics'::character varying, 'social_sciences'::character varying, 'arts'::character varying, 'technical'::character varying, 'other'::character varying])::"text"[])))
+    "updated_at" timestamp with time zone DEFAULT "now"()
 );
 
 
 ALTER TABLE "public"."subjects" OWNER TO "postgres";
-
-
-COMMENT ON TABLE "public"."subjects" IS 'Master list of subjects. Admin can add custom subjects. Assignment to grades is done via grade_subject_schemes table.';
-
 
 
 ALTER TABLE ONLY "public"."academic_years"
@@ -879,11 +848,6 @@ ALTER TABLE ONLY "public"."enrollments"
 
 
 
-ALTER TABLE ONLY "public"."enrollments"
-    ADD CONSTRAINT "enrollments_student_id_academic_year_id_key" UNIQUE ("student_id", "academic_year_id");
-
-
-
 ALTER TABLE ONLY "public"."grade_subject_schemes"
     ADD CONSTRAINT "grade_subject_schemes_grade_subject_unique" UNIQUE ("grade_id", "subject_id");
 
@@ -906,11 +870,6 @@ ALTER TABLE ONLY "public"."grades"
 
 ALTER TABLE ONLY "public"."guardians"
     ADD CONSTRAINT "guardians_pkey" PRIMARY KEY ("id");
-
-
-
-ALTER TABLE ONLY "public"."id_counters"
-    ADD CONSTRAINT "id_counters_pkey" PRIMARY KEY ("year");
 
 
 
@@ -1009,6 +968,11 @@ ALTER TABLE ONLY "public"."assignments"
 
 
 
+ALTER TABLE ONLY "public"."sections"
+    ADD CONSTRAINT "unique_section_per_year" UNIQUE ("academic_year_id", "grade_id", "label");
+
+
+
 CREATE INDEX "idx_assignments_active" ON "public"."assignments" USING "btree" ("is_active");
 
 
@@ -1022,18 +986,6 @@ CREATE INDEX "idx_assignments_section_term" ON "public"."assignments" USING "btr
 
 
 CREATE INDEX "idx_assignments_teacher_term" ON "public"."assignments" USING "btree" ("staff_id", "term_id");
-
-
-
-CREATE INDEX "idx_enrollments_section_year" ON "public"."enrollments" USING "btree" ("section_id", "academic_year_id");
-
-
-
-CREATE INDEX "idx_enrollments_student_year" ON "public"."enrollments" USING "btree" ("student_id", "academic_year_id");
-
-
-
-CREATE INDEX "idx_enrollments_student_year_status" ON "public"."enrollments" USING "btree" ("student_id", "academic_year_id", "status");
 
 
 
@@ -1208,11 +1160,6 @@ ALTER TABLE ONLY "public"."assignments"
 
 
 ALTER TABLE ONLY "public"."enrollments"
-    ADD CONSTRAINT "enrollments_academic_year_id_fkey" FOREIGN KEY ("academic_year_id") REFERENCES "public"."academic_years"("id") ON DELETE RESTRICT;
-
-
-
-ALTER TABLE ONLY "public"."enrollments"
     ADD CONSTRAINT "enrollments_section_id_fkey" FOREIGN KEY ("section_id") REFERENCES "public"."sections"("id") ON DELETE RESTRICT;
 
 
@@ -1234,6 +1181,11 @@ ALTER TABLE ONLY "public"."grade_subject_schemes"
 
 ALTER TABLE ONLY "public"."grade_subject_schemes"
     ADD CONSTRAINT "grade_subject_schemes_subject_id_fkey" FOREIGN KEY ("subject_id") REFERENCES "public"."subjects"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."id_counters"
+    ADD CONSTRAINT "id_counters_year_fk" FOREIGN KEY ("year_id") REFERENCES "public"."academic_years"("id") ON DELETE CASCADE;
 
 
 
@@ -1259,6 +1211,11 @@ ALTER TABLE ONLY "public"."marks"
 
 ALTER TABLE ONLY "public"."sections"
     ADD CONSTRAINT "sections_grade_id_fkey" FOREIGN KEY ("grade_id") REFERENCES "public"."grades"("id") ON DELETE RESTRICT;
+
+
+
+ALTER TABLE ONLY "public"."sections"
+    ADD CONSTRAINT "sections_year_fk" FOREIGN KEY ("academic_year_id") REFERENCES "public"."academic_years"("id") ON DELETE CASCADE;
 
 
 
@@ -1288,15 +1245,9 @@ ALTER TABLE ONLY "public"."terms"
 
 
 REVOKE USAGE ON SCHEMA "public" FROM PUBLIC;
-GRANT USAGE ON SCHEMA "public" TO "authenticated";
-GRANT USAGE ON SCHEMA "public" TO "anon";
-GRANT USAGE ON SCHEMA "public" TO "service_role";
-
-
-
-GRANT ALL ON FUNCTION "public"."activate_academic_year"("p_year_id" "uuid") TO "anon";
-GRANT ALL ON FUNCTION "public"."activate_academic_year"("p_year_id" "uuid") TO "authenticated";
-GRANT ALL ON FUNCTION "public"."activate_academic_year"("p_year_id" "uuid") TO "service_role";
+GRANT ALL ON SCHEMA "public" TO "anon";
+GRANT ALL ON SCHEMA "public" TO "authenticated";
+GRANT ALL ON SCHEMA "public" TO "service_role";
 
 
 
@@ -1306,15 +1257,39 @@ GRANT ALL ON FUNCTION "public"."create_term"("p_academic_year_id" "uuid", "p_ter
 
 
 
+GRANT ALL ON FUNCTION "public"."fn_can_activate_year"("p_year_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."fn_can_activate_year"("p_year_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."fn_can_activate_year"("p_year_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."fn_can_open_registration"("p_year_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."fn_can_open_registration"("p_year_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."fn_can_open_registration"("p_year_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."fn_get_grades_stats"("p_year_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."fn_get_grades_stats"("p_year_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."fn_get_grades_stats"("p_year_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."fn_get_setup_status"("p_year_id" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."fn_get_setup_status"("p_year_id" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."fn_get_setup_status"("p_year_id" "uuid") TO "service_role";
+
+
+
+GRANT ALL ON FUNCTION "public"."generate_staff_id"() TO "anon";
 GRANT ALL ON FUNCTION "public"."generate_staff_id"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."generate_staff_id"() TO "service_role";
-GRANT ALL ON FUNCTION "public"."generate_staff_id"() TO "anon";
 
 
 
+GRANT ALL ON FUNCTION "public"."generate_student_id"() TO "anon";
 GRANT ALL ON FUNCTION "public"."generate_student_id"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."generate_student_id"() TO "service_role";
-GRANT ALL ON FUNCTION "public"."generate_student_id"() TO "anon";
 
 
 
@@ -1330,9 +1305,9 @@ GRANT ALL ON FUNCTION "public"."seed_grade_level"("p_level" "text", "p_dry_run" 
 
 
 
+GRANT ALL ON FUNCTION "public"."set_updated_at"() TO "anon";
 GRANT ALL ON FUNCTION "public"."set_updated_at"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."set_updated_at"() TO "service_role";
-GRANT ALL ON FUNCTION "public"."set_updated_at"() TO "anon";
 
 
 
@@ -1342,26 +1317,32 @@ GRANT ALL ON FUNCTION "public"."transition_academic_year_status"("p_year_id" "uu
 
 
 
+GRANT ALL ON FUNCTION "public"."transition_academic_year_status"("pnewstatus" character varying, "pyearid" "uuid") TO "anon";
+GRANT ALL ON FUNCTION "public"."transition_academic_year_status"("pnewstatus" character varying, "pyearid" "uuid") TO "authenticated";
+GRANT ALL ON FUNCTION "public"."transition_academic_year_status"("pnewstatus" character varying, "pyearid" "uuid") TO "service_role";
+
+
+
 GRANT ALL ON FUNCTION "public"."transition_term_status"("p_term_id" "uuid", "p_new_status" character varying) TO "anon";
 GRANT ALL ON FUNCTION "public"."transition_term_status"("p_term_id" "uuid", "p_new_status" character varying) TO "authenticated";
 GRANT ALL ON FUNCTION "public"."transition_term_status"("p_term_id" "uuid", "p_new_status" character varying) TO "service_role";
 
 
 
+GRANT ALL ON FUNCTION "public"."validate_mark_score"() TO "anon";
 GRANT ALL ON FUNCTION "public"."validate_mark_score"() TO "authenticated";
 GRANT ALL ON FUNCTION "public"."validate_mark_score"() TO "service_role";
-GRANT ALL ON FUNCTION "public"."validate_mark_score"() TO "anon";
 
 
 
-GRANT ALL ON TABLE "public"."academic_years" TO "authenticated";
 GRANT ALL ON TABLE "public"."academic_years" TO "anon";
+GRANT ALL ON TABLE "public"."academic_years" TO "authenticated";
 GRANT ALL ON TABLE "public"."academic_years" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."terms" TO "authenticated";
 GRANT ALL ON TABLE "public"."terms" TO "anon";
+GRANT ALL ON TABLE "public"."terms" TO "authenticated";
 GRANT ALL ON TABLE "public"."terms" TO "service_role";
 
 
@@ -1372,38 +1353,38 @@ GRANT ALL ON TABLE "public"."academic_years_with_stats" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."assessment_components" TO "authenticated";
 GRANT ALL ON TABLE "public"."assessment_components" TO "anon";
+GRANT ALL ON TABLE "public"."assessment_components" TO "authenticated";
 GRANT ALL ON TABLE "public"."assessment_components" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."assessment_schemes" TO "authenticated";
 GRANT ALL ON TABLE "public"."assessment_schemes" TO "anon";
+GRANT ALL ON TABLE "public"."assessment_schemes" TO "authenticated";
 GRANT ALL ON TABLE "public"."assessment_schemes" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."assignments" TO "authenticated";
 GRANT ALL ON TABLE "public"."assignments" TO "anon";
+GRANT ALL ON TABLE "public"."assignments" TO "authenticated";
 GRANT ALL ON TABLE "public"."assignments" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."enrollments" TO "authenticated";
 GRANT ALL ON TABLE "public"."enrollments" TO "anon";
+GRANT ALL ON TABLE "public"."enrollments" TO "authenticated";
 GRANT ALL ON TABLE "public"."enrollments" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."grade_subject_schemes" TO "authenticated";
 GRANT ALL ON TABLE "public"."grade_subject_schemes" TO "anon";
+GRANT ALL ON TABLE "public"."grade_subject_schemes" TO "authenticated";
 GRANT ALL ON TABLE "public"."grade_subject_schemes" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."grades" TO "authenticated";
 GRANT ALL ON TABLE "public"."grades" TO "anon";
+GRANT ALL ON TABLE "public"."grades" TO "authenticated";
 GRANT ALL ON TABLE "public"."grades" TO "service_role";
 
 
@@ -1414,32 +1395,32 @@ GRANT ALL ON TABLE "public"."guardians" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."id_counters" TO "authenticated";
 GRANT ALL ON TABLE "public"."id_counters" TO "anon";
+GRANT ALL ON TABLE "public"."id_counters" TO "authenticated";
 GRANT ALL ON TABLE "public"."id_counters" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."marks" TO "authenticated";
 GRANT ALL ON TABLE "public"."marks" TO "anon";
+GRANT ALL ON TABLE "public"."marks" TO "authenticated";
 GRANT ALL ON TABLE "public"."marks" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."sections" TO "authenticated";
 GRANT ALL ON TABLE "public"."sections" TO "anon";
+GRANT ALL ON TABLE "public"."sections" TO "authenticated";
 GRANT ALL ON TABLE "public"."sections" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."section_status_summary" TO "authenticated";
 GRANT ALL ON TABLE "public"."section_status_summary" TO "anon";
+GRANT ALL ON TABLE "public"."section_status_summary" TO "authenticated";
 GRANT ALL ON TABLE "public"."section_status_summary" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."staff" TO "authenticated";
 GRANT ALL ON TABLE "public"."staff" TO "anon";
+GRANT ALL ON TABLE "public"."staff" TO "authenticated";
 GRANT ALL ON TABLE "public"."staff" TO "service_role";
 
 
@@ -1450,14 +1431,14 @@ GRANT ALL ON TABLE "public"."student_guardians" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."students" TO "authenticated";
 GRANT ALL ON TABLE "public"."students" TO "anon";
+GRANT ALL ON TABLE "public"."students" TO "authenticated";
 GRANT ALL ON TABLE "public"."students" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."subjects" TO "authenticated";
 GRANT ALL ON TABLE "public"."subjects" TO "anon";
+GRANT ALL ON TABLE "public"."subjects" TO "authenticated";
 GRANT ALL ON TABLE "public"."subjects" TO "service_role";
 
 

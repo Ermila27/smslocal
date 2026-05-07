@@ -256,6 +256,7 @@ export class AcademicRepository implements IAcademicRepository {
     const { data, error } = await supabase
       .from("sections")
       .insert({
+        academic_year_id: dto.academic_year_id,
         grade_id: dto.grade_id,
         label: dto.label,
         max_capacity: dto.max_capacity ?? 50,
@@ -269,14 +270,19 @@ export class AcademicRepository implements IAcademicRepository {
     return data as Section;
   }
 
-  async getSectionsByGrade(gradeId: string): Promise<Section[]> {
+  async getSectionsByGrade(gradeId: string, yearId?: string): Promise<Section[]> {
     const supabase = await this.getClient();
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("sections")
       .select("*")
-      .eq("grade_id", gradeId)
-      .order("label");
+      .eq("grade_id", gradeId);
+
+    if (yearId) {
+      query = query.eq("academic_year_id", yearId);
+    }
+
+    const { data, error } = await query.order("label");
 
     if (error) throw new Error(`Failed to fetch sections: ${error.message}`);
 
@@ -317,42 +323,37 @@ export class AcademicRepository implements IAcademicRepository {
     if (error) throw new Error(`Failed to fetch grade: ${error.message}`);
     return data as Grade | null;
   }
-// TODO: implement
-  async getGradesWithStats(): Promise<GradeWithStats[]> {
+  async getGradesWithStats(yearId?: string): Promise<GradeWithStats[]> {
     const supabase = await this.getClient();
-    const { data, error } = await supabase
-      .from("grades")
-      .select("*")
-      .order("display_order");
-
-    if (error) throw new Error(`Failed to fetch grades: ${error.message}`);
     
-    const grades = (data ?? []) as Grade[];
-    return grades.map(g => ({
-      ...g,
-      sections_count: 0,
-      students_count: 0,
-      is_configured: false,
-    }));
+    // Use the RPC function for accurate counts across academic years
+    const { data, error } = await supabase.rpc('fn_get_grades_stats', {
+      p_year_id: yearId || undefined
+    } as any);
+
+    if (error) {
+      console.warn('RPC fn_get_grades_stats failed, falling back to basic grades list:', error);
+      const { data: fallbackGrades, error: fallbackError } = await supabase
+        .from("grades")
+        .select("*")
+        .order("display_order");
+        
+      if (fallbackError) throw new Error(`Failed to fetch grades: ${fallbackError.message}`);
+      
+      return (fallbackGrades ?? []).map(g => ({
+        ...(g as Grade),
+        sections_count: 0,
+        students_count: 0,
+        is_configured: false,
+      }));
+    }
+    
+    return (data || []) as unknown as GradeWithStats[];
   }
-// TODO: implement
-  async getGradeWithStats(gradeId: string): Promise<GradeWithStats | null> {
-    const supabase = await this.getClient();
-    const { data, error } = await supabase
-      .from("grades")
-      .select("*")
-      .eq("id", gradeId)
-      .maybeSingle();
 
-    if (error) throw new Error(`Failed to fetch grade: ${error.message}`);
-    if (!data) return null;
-    
-    return {
-      ...(data as Grade),
-      sections_count: 0,
-      students_count: 0,
-      is_configured: false,
-    };
+  async getGradeWithStats(gradeId: string, yearId?: string): Promise<GradeWithStats | null> {
+    const all = await this.getGradesWithStats(yearId);
+    return all.find(g => g.id === gradeId) || null;
   }
 
   async updateGrade(gradeId: string, levelName: string): Promise<Grade> {

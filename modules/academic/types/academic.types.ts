@@ -3,7 +3,7 @@ import type { Database } from "@/infrastructure/supabase/database.types";
 import type { Phase } from '../config/academic.config';
 
 export type { Phase };
-export type AcademicYearStatus = Phase | 'SETUP' | 'INTAKE' | 'OPERATIONS'; // Alias for backward compatibility
+export type AcademicYearStatus = Phase; // Only statuses handled by DB function transition_academic_year_status
 
 export const PHASES = ['PLANNING', 'REGISTRATION', 'ACTIVE', 'FINALIZED', 'ARCHIVED'] as const;
 
@@ -122,7 +122,7 @@ export interface TransitionAcademicYearStatusDto {
 
 export interface CreateTermDto {
   academic_year_id: string;
-  term_number: 1 | 2 | 3;
+  term_number: 1 | 2 | 3 | 4;
   status?: "upcoming" | "active" | "grading" | "closed";
   start_date?: string | null;
   end_date?: string | null;
@@ -153,6 +153,7 @@ export interface ToggleGradeStatusDto {
 }
 
 export interface CreateSectionDto {
+  academic_year_id: string;
   grade_id: string;
   label: string;
   max_capacity?: number;
