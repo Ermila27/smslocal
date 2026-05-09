@@ -5,7 +5,6 @@ import { AssessmentService } from '@/modules/academic/service/assessment.service
 import { AssessmentRepository } from '@/infrastructure/supabase/repositories/assessment.repository';
 import { handleError, AppErrorResult } from '@/core/errors';
 import type {
-  AssessmentScheme,
   AssessmentSchemeWithStats,
   SchemeComponent,
   CreateAssessmentSchemeDto,

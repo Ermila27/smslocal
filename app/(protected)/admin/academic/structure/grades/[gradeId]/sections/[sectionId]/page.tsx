@@ -1,6 +1,5 @@
 'use client';
 
-import React from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -8,7 +7,7 @@ import {
   getGradeAction,
   getSectionAction,
 } from '@/modules/academic/actions/academic.actions';
-import type { Grade, Section } from '@/modules/academic/types/academic.types';
+import type { Grade, Section, AcademicYear } from '@/modules/academic/types/academic.types';
 import { Button } from '@/shared/components/ui/button';
 import { ArrowLeft, Loader2, LayoutGrid, ChevronRight, Layers, Users, Calendar } from 'lucide-react';
 import { queryKeys } from '@/lib/query-keys';
@@ -18,7 +17,8 @@ export default function SectionDetailsPage() {
   const params = useParams();
   const gradeId = params.gradeId as string;
   const sectionId = params.sectionId as string;
-  const { workingYear: year, isLoading: loadingYear } = useAcademicSystem();
+  const { viewingYearId, workingYear, allYears, isLoading: loadingYear } = useAcademicSystem();
+  const year = viewingYearId ? (allYears.find((y: AcademicYear) => y.id === viewingYearId) ?? workingYear) : workingYear;
 
   // Fetch Grade
   const { data: grade, isLoading: loadingGrade } = useQuery({
@@ -94,9 +94,11 @@ export default function SectionDetailsPage() {
             </div>
             
             <div className="p-6 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 flex flex-col items-center">
+            <Link href={`/admin/academic/structure/grades/${gradeId}/sections/${sectionId}/assignments`}>
               <LayoutGrid className="h-8 w-8 text-slate-400 mb-3" />
               <h3 className="font-bold text-slate-700">Subject Teachers</h3>
               <p className="text-xs text-slate-500 mt-1">Assign staff to subjects</p>
+            </Link>
             </div>
           </div>
         </div>

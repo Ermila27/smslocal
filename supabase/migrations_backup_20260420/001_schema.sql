@@ -128,6 +128,7 @@ CREATE TABLE academic_years (
     id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
     label VARCHAR NOT NULL UNIQUE,
     is_current BOOLEAN DEFAULT FALSE,
+    
     created_at TIMESTAMPTZ DEFAULT now(),
     updated_at TIMESTAMPTZ DEFAULT now()
 );

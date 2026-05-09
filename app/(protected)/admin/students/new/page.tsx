@@ -24,8 +24,16 @@ import {
   Calendar,
   Shield,
   UserPlus,
+  X,
+  CheckCircle,
+  AlertCircle,
+  Mail,
+  Home,
+  Briefcase,
+  Star,
 } from 'lucide-react';
 import Link from 'next/link';
+import { cn } from '@/lib/utils';
 
 export default function NewStudentPage() {
   const router = useRouter();
@@ -33,7 +41,6 @@ export default function NewStudentPage() {
   const searchParams = useSearchParams();
   const urlYearId = searchParams?.get('yearId') || null;
   
-  // Load years
   const { data: years = [], isLoading: loadingYears } = useQuery({
     queryKey: queryKeys.academic.years,
     queryFn: getAllAcademicYearsAction,
@@ -47,12 +54,10 @@ export default function NewStudentPage() {
   
   const selectedYearId = urlYearId || years[0]?.id || null;
   
-  // Validate and redirect if no yearId
   useEffect(() => {
     if (!loadingYears && years.length === 0) {
       window.location.href = '/admin/academic/setup/years';
     } else if (!loadingYears && years.length > 0 && !urlYearId) {
-      // Redirect to enrollment page with first year
       const firstYear = years[0];
       router.push(`/admin/students/new?yearId=${firstYear.id}`);
     }
@@ -74,7 +79,7 @@ export default function NewStudentPage() {
     relation: 'father' | 'mother' | 'guardian';
     is_primary: boolean;
   }>>([
-    { full_name: '', phone: '', relation: 'father', is_primary: false },
+    { full_name: '', phone: '', relation: 'father', is_primary: true },
   ]);
 
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -166,173 +171,211 @@ export default function NewStudentPage() {
     createMutation.mutate(parsed.data);
   };
 
+  // Get current year for display
+  const currentYear = years.find(y => y.is_current)?.label || years[0]?.label || '';
+
   return (
-      <div className="flex flex-col h-full bg-slate-50 min-h-screen font-sans text-slate-900">
-        <div className="bg-white border-b px-6 py-3 flex items-center justify-between sticky top-0 z-10">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 text-slate-500 text-sm">
-              <LayoutGrid className="h-4 w-4" />
-              <Link href="/admin/students" className="hover:text-slate-900">Admin</Link>
-              <ChevronRight className="h-3 w-3" />
-              <Link href="/admin/students" className="hover:text-slate-900">Students</Link>
-              <ChevronRight className="h-3 w-3" />
-              <span className="text-slate-900 font-semibold">Register New Student</span>
-            </div>
-          </div>
+    <div className="h-full bg-slate-50">
+      {/* Header - Minimal Enterprise */}
+      <div className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between sticky top-0 z-10">
+        <div className="flex items-center gap-2 text-sm text-slate-500">
+          <LayoutGrid className="h-4 w-4" />
+          <Link href="/admin/students" className="hover:text-slate-800">Registry</Link>
+          <ChevronRight className="h-3 w-3" />
+          <span className="text-slate-800 font-medium">New Student</span>
         </div>
+        <div className="text-xs text-slate-400">
+          Academic Year: <span className="font-medium text-slate-600">{currentYear}</span>
+        </div>
+      </div>
 
-        <div className="flex-1 p-6 max-w-4xl mx-auto w-full">
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <Card className="p-6">
-              <h2 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
-                <User className="h-5 w-5" />
-                Student Information
-              </h2>
+      <div className="px-6 py-6">
+        <div className="max-w-3xl mx-auto">
+          
+          {/* Form Title */}
+          <div className="mb-6">
+            <h1 className="text-xl font-semibold text-slate-800">Student Registration</h1>
+            <p className="text-sm text-slate-400 mt-1">Enter student and guardian information to create a new record</p>
+          </div>
 
-              <div className="space-y-4">
-                <div className="p-3 bg-amber-50 border border-amber-200 rounded-md">
-                  <p className="text-xs text-amber-800">
-                    <strong>Ethiopian Naming Convention:</strong> Enter the student&apos;s given name, father&apos;s name, and grandfather&apos;s name.
-                  </p>
+          <form onSubmit={handleSubmit} className="space-y-5">
+            
+            {/* Student Information Section */}
+            <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+              <div className="px-5 py-3 bg-slate-50 border-b border-slate-200">
+                <div className="flex items-center gap-2">
+                  <User className="h-4 w-4 text-slate-500" />
+                  <h2 className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Student Information</h2>
                 </div>
-
+              </div>
+              
+              <div className="p-5 space-y-4">
+                {/* Name Fields - 3 columns */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">First Name (Given Name) *</label>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      First Name <span className="text-red-500">*</span>
+                    </label>
                     <Input
                       value={formData.first_name}
                       onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
-                      placeholder="e.g., Abebe"
-                      className={validationErrors.first_name ? 'border-red-500' : ''}
+                      placeholder="Given name"
+                      className={cn("h-9", validationErrors.first_name && "border-red-500")}
                     />
                     {validationErrors.first_name && (
-                      <p className="text-xs text-red-500">{validationErrors.first_name}</p>
+                      <p className="text-[10px] text-red-500 mt-1">{validationErrors.first_name}</p>
                     )}
                   </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Father&apos;s Name *</label>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Father's Name <span className="text-red-500">*</span>
+                    </label>
                     <Input
                       value={formData.father_name}
                       onChange={(e) => setFormData({ ...formData, father_name: e.target.value })}
-                      placeholder="e.g., Bekele"
-                      className={validationErrors.father_name ? 'border-red-500' : ''}
+                      placeholder="Father's name"
+                      className={cn("h-9", validationErrors.father_name && "border-red-500")}
                     />
                     {validationErrors.father_name && (
-                      <p className="text-xs text-red-500">{validationErrors.father_name}</p>
+                      <p className="text-[10px] text-red-500 mt-1">{validationErrors.father_name}</p>
                     )}
                   </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Grandfather&apos;s Name</label>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Grandfather's Name
+                    </label>
                     <Input
                       value={formData.grand_father_name}
                       onChange={(e) => setFormData({ ...formData, grand_father_name: e.target.value })}
-                      placeholder="e.g., Girma"
+                      placeholder="Grandfather's name"
+                      className="h-9"
                     />
                   </div>
                 </div>
 
+                {/* Gender, DOB, Phone - 3 columns */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Gender *</label>
-                    <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Gender <span className="text-red-500">*</span>
+                    </label>
+                    <div className="flex gap-2">
                       {(['Male', 'Female'] as const).map((g) => (
                         <button
                           key={g}
                           type="button"
                           onClick={() => setFormData({ ...formData, gender: g })}
-                          className={`p-2 border rounded text-sm font-medium transition-colors cursor-pointer ${
+                          className={cn(
+                            "flex-1 px-3 py-1.5 text-sm font-medium rounded border transition-colors cursor-pointer",
                             formData.gender === g
-                              ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
-                              : 'border-slate-200 hover:bg-slate-50'
-                          }`}
+                              ? "border-indigo-500 bg-indigo-50 text-indigo-700"
+                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                          )}
                         >
                           {g}
                         </button>
                       ))}
                     </div>
                     {validationErrors.gender && (
-                      <p className="text-xs text-red-500">{validationErrors.gender}</p>
+                      <p className="text-[10px] text-red-500 mt-1">{validationErrors.gender}</p>
                     )}
                   </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Date of Birth</label>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Date of Birth
+                    </label>
                     <Input
                       type="date"
                       value={formData.date_of_birth}
                       onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
+                      className="h-9"
                     />
                   </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Phone (Ethiopian)</label>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Phone
+                    </label>
                     <Input
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      placeholder="0912345678"
+                      placeholder="09XXXXXXXX"
+                      className={cn("h-9", validationErrors.phone && "border-red-500")}
                     />
                     {validationErrors.phone && (
-                      <p className="text-xs text-red-500">{validationErrors.phone}</p>
+                      <p className="text-[10px] text-red-500 mt-1">{validationErrors.phone}</p>
                     )}
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-600">Address</label>
+                {/* Address - full width */}
+                <div>
+                  <label className="block text-xs font-medium text-slate-600 mb-1">
+                    Address
+                  </label>
                   <Input
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-                    placeholder="e.g., Addis Ababa, Bole"
+                    placeholder="Full address"
+                    className="h-9"
                   />
                 </div>
-              </div>
-            </Card>
 
-            <Card className="p-6">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
-                  <Shield className="h-5 w-5" />
-                  Guardian Information
-                </h2>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={addGuardian}
-                  className="h-8 text-xs"
-                >
-                  <Plus className="mr-1 h-3 w-3" />
-                  Add Guardian
-                </Button>
-              </div>
-
-              {validationErrors['guardians'] && (
-                <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md">
-                  <p className="text-xs text-red-600">{validationErrors['guardians']}</p>
+                {/* Ethiopian naming convention note */}
+                <div className="flex items-start gap-2 p-3 bg-slate-50 rounded border border-slate-200">
+                  <AlertCircle className="h-3.5 w-3.5 text-slate-400 mt-0.5 shrink-0" />
+                  <p className="text-[11px] text-slate-500">
+                    Ethiopian naming convention: First name is your given name, followed by your father's name, then grandfather's name.
+                  </p>
                 </div>
-              )}
+              </div>
+            </div>
 
-              <div className="space-y-4">
+            {/* Guardian Information Section */}
+            <div className="bg-white border border-slate-200 rounded-md overflow-hidden">
+              <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Shield className="h-4 w-4 text-slate-500" />
+                  <h2 className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Guardian Information</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={addGuardian}
+                  className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 rounded transition-colors cursor-pointer"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add Guardian
+                </button>
+              </div>
+              
+              <div className="p-5 space-y-4">
+                {validationErrors['guardians'] && (
+                  <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded">
+                    <AlertCircle className="h-3.5 w-3.5 text-red-500 mt-0.5 shrink-0" />
+                    <p className="text-[11px] text-red-600">{validationErrors['guardians']}</p>
+                  </div>
+                )}
+
                 {guardians.map((guardian, index) => (
-                  <div key={index} className="p-4 border border-slate-200 rounded-md bg-slate-50/50">
-                    <div className="flex items-center justify-between mb-3">
-                      <span className="text-sm font-medium text-slate-700">
-                        Guardian {index + 1}
+                  <div key={index} className="border border-slate-200 rounded-md overflow-hidden">
+                    <div className="px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-medium text-slate-600">
+                          Guardian {index + 1}
+                        </span>
                         {guardian.is_primary && (
-                          <span className="ml-2 px-2 py-0.5 bg-indigo-100 text-indigo-700 text-xs rounded">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium bg-indigo-100 text-indigo-700">
+                            <Star className="h-2.5 w-2.5" />
                             Primary
                           </span>
                         )}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <label className="flex items-center gap-2 text-xs cursor-pointer">
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <label className="flex items-center gap-1.5 text-[10px] text-slate-500 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={guardian.is_primary}
                             onChange={(e) => updateGuardian(index, 'is_primary', e.target.checked)}
-                            className="rounded border-slate-300"
+                            className="rounded border-slate-300 cursor-pointer"
                           />
                           Primary Guardian
                         </label>
@@ -340,44 +383,48 @@ export default function NewStudentPage() {
                           <button
                             type="button"
                             onClick={() => removeGuardian(index)}
-                            className="p-1 text-red-500 hover:bg-red-50 rounded"
+                            className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors cursor-pointer"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         )}
                       </div>
                     </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-slate-600">Full Name *</label>
+                    
+                    <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
+                          Full Name <span className="text-red-500">*</span>
+                        </label>
                         <Input
                           value={guardian.full_name}
                           onChange={(e) => updateGuardian(index, 'full_name', e.target.value)}
-                          placeholder="Guardian full name"
+                          placeholder="Full name"
                           className="h-9"
                         />
                       </div>
-
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-slate-600">Relation</label>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
+                          Relation
+                        </label>
                         <select
                           value={guardian.relation}
                           onChange={(e) => updateGuardian(index, 'relation', e.target.value)}
-                          className="w-full h-9 px-3 border border-slate-200 rounded-md text-sm bg-white"
+                          className="w-full h-9 px-3 border border-slate-200 rounded text-sm bg-white focus:outline-none focus:border-indigo-300 focus:ring-1 focus:ring-indigo-200"
                         >
                           <option value="father">Father</option>
                           <option value="mother">Mother</option>
                           <option value="guardian">Guardian</option>
                         </select>
                       </div>
-
-                      <div className="space-y-1">
-                        <label className="text-xs font-medium text-slate-600">Phone</label>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
+                          Phone
+                        </label>
                         <Input
                           value={guardian.phone}
                           onChange={(e) => updateGuardian(index, 'phone', e.target.value)}
-                          placeholder="0912345678"
+                          placeholder="09XXXXXXXX"
                           className="h-9"
                         />
                       </div>
@@ -385,25 +432,33 @@ export default function NewStudentPage() {
                   </div>
                 ))}
               </div>
-            </Card>
+            </div>
 
-            <div className="flex justify-end gap-3">
+            {/* Form Actions */}
+            <div className="flex justify-end gap-3 pt-2">
               <Link href="/admin/students">
-                <Button type="button" variant="outline">
+                <button
+                  type="button"
+                  className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
+                >
                   Cancel
-                </Button>
+                </button>
               </Link>
-              <Button
+              <button
                 type="submit"
                 disabled={createMutation.isPending || !canSubmit}
-                className="bg-indigo-600 hover:bg-indigo-700"
+                className="px-4 py-2 text-sm font-medium bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-300 text-white rounded-md transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
-                {createMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Register Student
-              </Button>
+                {createMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                ) : (
+                  'Register Student'
+                )}
+              </button>
             </div>
           </form>
         </div>
       </div>
+    </div>
   );
 }

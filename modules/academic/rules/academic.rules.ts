@@ -1,7 +1,7 @@
 // modules/academic/rules/academic.rules.ts
 
 import { AcademicYear, Term, TermStatus } from '../types/academic.types';
-import { AppError, createError } from '@/core/errors';
+import { createError } from '@/core/errors';
 
 const VALID_TRANSITIONS: Record<TermStatus, TermStatus[]> = {
   upcoming: ['active'],

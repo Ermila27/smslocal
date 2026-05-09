@@ -11,13 +11,10 @@ import {
   bulkCreateSectionsAction,
 } from '@/modules/academic/actions/academic.actions';
 import type { Grade, Section } from '@/modules/academic/types/academic.types';
-import { Button } from '@/shared/components/ui/button';
-import { Card, CardContent } from '@/shared/components/ui/card';
 import {
   School, ArrowLeft, Loader2, Layers, ChevronRight, LayoutGrid, Users,
-  BookOpen, Clock, TrendingUp, CheckCircle2, AlertCircle, Settings,
-  Plus, Grid3x3, List, Search, Filter, MoreVertical, Copy, Archive,
-  Shield, Zap, Target, Compass, BarChart3, Calendar
+  BookOpen, Clock, CheckCircle2, AlertCircle, Settings,
+  Plus, Shield, Zap, Target, BarChart3, Calendar
 } from 'lucide-react';
 import { queryKeys } from '@/lib/query-keys';
 import { useAcademicSystem } from '@/modules/academic/hooks/use-academic-system';
@@ -25,7 +22,7 @@ import { cn } from '@/lib/utils';
 
 // ─── HELPER COMPONENTS ──────────────────────────────────────────────────────
 
-function StatusBadge({ isActive }: { isActive: boolean }) {
+function StatusBadge({ isActive }: { isActive: boolean | null }) {
   return (
     <span className={cn(
       "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider",
@@ -102,7 +99,7 @@ function SectionCard({ section, gradeId }: { section: Section; gradeId: string }
             </div>
             <div className="flex items-center gap-2 text-xs text-slate-500">
               <Clock className="h-3.5 w-3.5 text-slate-400" />
-              <span>Created: {new Date(section.created_at).toLocaleDateString()}</span>
+              <span>Created: {section.created_at ? new Date(section.created_at).toLocaleDateString() : '—'}</span>
             </div>
           </div>
           
@@ -124,7 +121,8 @@ export default function GradeControlCenterPage() {
   const params = useParams();
   const gradeId = params.gradeId as string;
   const queryClient = useQueryClient();
-  const { workingYear: year, isLoading: loadingYear } = useAcademicSystem();
+  const { viewingYearId, workingYear, allYears, isLoading: loadingYear } = useAcademicSystem();
+  const year = viewingYearId ? (allYears.find(y => y.id === viewingYearId) ?? workingYear) : workingYear;
   const [showCreateModal, setShowCreateModal] = useState(false);
 
   // Fetch Grade Details
@@ -267,7 +265,7 @@ export default function GradeControlCenterPage() {
                       <div className="w-px h-3 bg-slate-200" />
                       <div className="flex items-center gap-1.5">
                         <Calendar className="h-3.5 w-3.5" />
-                        <span>Created {new Date(grade.created_at).toLocaleDateString()}</span>
+                        <span>Created {grade.created_at ? new Date(grade.created_at).toLocaleDateString() : '—'}</span>
                       </div>
                     </div>
                   </div>

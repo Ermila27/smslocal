@@ -3,13 +3,10 @@
 import React from 'react';
 import { useAcademicSystem } from '@/modules/academic/hooks/use-academic-system';
 import { getModuleState } from '@/modules/academic/ui/module-ui-state';
-import type { EvaluatedSystem } from '@/modules/academic/rules/truth.engine';
 import { cn } from '@/lib/utils';
 import { 
-  Calendar, ShieldCheck, ArrowRight, Activity,
-  ChevronRight, Search, Database, Globe, Layers
+  ArrowRight, Search, Database, Globe, Layers
 } from 'lucide-react';
-import { SmartGuidance } from '@/shared/components/layout/SmartGuidance';
 import Link from 'next/link';
 
 export function AdminDashboard() {
@@ -75,7 +72,7 @@ export function AdminDashboard() {
               placeholder="Search parameters..." 
             />
           </div>
-          <Link href="/academic" className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md flex items-center gap-2 hover:bg-indigo-700 transition-all shadow-sm active:scale-[0.98]">
+          <Link href="/admin/academic" className="px-4 py-2 bg-indigo-600 text-white text-sm font-medium rounded-md flex items-center gap-2 hover:bg-indigo-700 transition-all shadow-sm active:scale-[0.98]">
             <Database className="h-4 w-4" /> Academic Control
           </Link>
         </div>

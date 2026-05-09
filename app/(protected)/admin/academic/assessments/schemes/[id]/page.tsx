@@ -12,37 +12,23 @@ import {
   deleteSchemeComponentAction,
 } from '@/modules/academic/actions/assessment.actions';
 import type { AssessmentSchemeWithStats, SchemeComponent } from '@/modules/academic/types/academic.types';
-import { Button } from '@/shared/components/ui/button';
-import { Input } from '@/shared/components/ui/input';
-import { Dialog } from '@/shared/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import {
-  LayoutGrid, 
-  ChevronRight, 
   RefreshCw, 
   Plus, 
-  Edit, 
   Trash2, 
   CheckCircle2, 
   AlertTriangle, 
-  ShieldAlert, 
-  ChevronLeft,
-  ShieldCheck, 
+  Activity,
   X, 
-  Activity, 
   Lock,
-  BarChart3,
-  TrendingUp,
   AlertCircle,
   CheckCircle,
   ArrowLeft,
-  Save,
-  Trash,
   Edit3,
   Percent,
   FileText,
   Database,
-  Zap,
   Loader2,
 } from 'lucide-react';
 
@@ -188,7 +174,7 @@ export default function SchemeDetailPage() {
               </Link>
               <div className="flex items-center gap-3">
                 <div className="h-9 w-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm">
-                  <FileText className="h-4.5 w-4.5 text-white" />
+                  <FileText className="h-4 w-4 text-white" />
                 </div>
                 <div>
                   <h1 className="text-lg font-bold text-slate-900 tracking-tight">

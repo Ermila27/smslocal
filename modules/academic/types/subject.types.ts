@@ -1,6 +1,6 @@
 // modules/academic/types/subject.types.ts
 import type { Database } from "@/infrastructure/supabase/database.types";
-import type { SubjectCategory, SubjectKey } from '@/modules/academic/validation/subject.schema';
+import type { SubjectCategory } from '@/modules/academic/validation/subject.schema';
 
 // ==================== Core Entities ====================
 export type SubjectRow = Database["public"]["Tables"]["subjects"]["Row"];

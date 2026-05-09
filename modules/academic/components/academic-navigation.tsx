@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import {
-  BookOpen, Calendar, FileText, TrendingUp, Clock3,
+  BookOpen, Calendar, FileText, Clock3,
   Layers, UserCheck, Activity, ClipboardList,
   Plus, ArrowRight, BarChart3, Database, LayoutGrid, LockKeyhole,
-  Shield, Zap, Server, Cpu, Gauge, CheckCircle2,
-  AlertCircle, Info, ChevronRight, Home, Settings,
+  Shield, Server, Cpu, CheckCircle2,
+  AlertCircle, Info, ChevronRight,
 } from 'lucide-react';
 
 import { useAcademicSystem } from '@/modules/academic/hooks/use-academic-system';
@@ -217,6 +217,7 @@ export function AcademicNavigation() {
     yearData,
     isLoading,
     viewingYearId,
+    viewingYear,
   } = useAcademicSystem();
 
   const phase = systemState?.phase ?? null;
@@ -288,7 +289,7 @@ export function AcademicNavigation() {
   }
 
   // Full Dashboard
-  const yearLabel = workingYear?.label ?? 'Unknown Year';
+  const yearLabel = viewingYear?.label ?? workingYear?.label ?? 'Unknown Year';
   const activeYearCount = allYears.filter(y => y.status === 'ACTIVE').length;
 
   return (
@@ -351,7 +352,7 @@ export function AcademicNavigation() {
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-lg font-black text-slate-900">{yearLabel}</h2>
-                    {workingYear?.is_current && (
+                    {viewingYear?.is_current && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
                         <CheckCircle2 className="h-3 w-3" />
                         Current
@@ -384,7 +385,7 @@ export function AcademicNavigation() {
                 <NavigationTile 
                   moduleId="grades" 
                   title="Grade Levels" 
-                  description="School-wide grade structure defining the academic hierarchy"
+                  description="Manage grade structure, sections, and subject assignments"
                   icon={Layers} 
                   count={global?.gradesCount}
                   systemState={systemState}
@@ -448,54 +449,6 @@ export function AcademicNavigation() {
             {/* RIGHT COLUMN - Year-Specific + Operations */}
             <div className="col-span-12 lg:col-span-7 space-y-6">
               
-              {/* Year Configuration Grid */}
-              <SectionHeader 
-                title="Year Configuration" 
-                description={`Specific to ${yearLabel}`}
-              />
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <NavigationTile 
-                  moduleId="terms" 
-                  title="Terms & Semesters" 
-                  description="Academic term structure and scheduling"
-                  icon={Clock3} 
-                  count={yearData?.termsCount}
-                  yearId={viewingYearId}
-                  systemState={systemState}
-                  size="small"
-                />
-                <NavigationTile 
-                  moduleId="mappings" 
-                  title="Curriculum Mapping" 
-                  description="Subject-to-grade assignments"
-                  icon={TrendingUp} 
-                  count={global?.mappingsCount}
-                  yearId={viewingYearId}
-                  systemState={systemState}
-                  size="small"
-                />
-                <NavigationTile 
-                  moduleId="grades" 
-                  title="Class Sections" 
-                  description="Grade-level sections and capacity"
-                  icon={Layers} 
-                  count={yearData?.sectionsCount}
-                  yearId={viewingYearId}
-                  systemState={systemState}
-                  size="small"
-                />
-                <div className="bg-gradient-to-r from-indigo-50 to-white rounded-lg border border-indigo-100 p-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">System Health</p>
-                      <p className="text-xs text-slate-600 mt-1">All modules operational</p>
-                    </div>
-                    <Gauge className="h-8 w-8 text-indigo-400" />
-                  </div>
-                </div>
-              </div>
-
               {/* Operational Pipelines */}
               <SectionHeader 
                 title="Operational Pipelines" 

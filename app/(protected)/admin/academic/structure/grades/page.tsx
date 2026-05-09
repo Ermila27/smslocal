@@ -15,12 +15,7 @@ import { EDUCATION_LEVELS } from '@/modules/academic/validation/academic.schema'
 import type { GradeWithStats } from '@/modules/academic/types/academic.types';
 import type { EducationLevel } from '@/modules/academic/validation/academic.schema';
 import { queryKeys } from '@/lib/query-keys';
-import { Button } from '@/shared/components/ui/button';
-import { Input } from '@/shared/components/ui/input';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/shared/components/ui/card';
-import { Dialog } from '@/shared/components/ui/dialog';
 import { 
-  GraduationCap, 
   Loader2,
   Pencil,
   ToggleLeft,
@@ -36,7 +31,6 @@ import {
   List,
   Building2,
   ArrowRight,
-  Check,
   AlertCircle,
 } from 'lucide-react';
 
@@ -275,7 +269,7 @@ export default function GradesPage() {
                   return (
                     <div key={level} className="border-b border-slate-200 last:border-b-0">
                       {/* Section Header */}
-                      <div className="sticky top-0 bg-primary rounded backdrop-blur-sm px-5 py-2.5 border-b border-slate-200">
+                      <div className="sticky top-0 bg-indigo-600 rounded backdrop-blur-sm px-5 py-2.5 border-b border-slate-200">
                         <div className="flex items-center gap-2.5">
                           <GroupIcon group={level} />
                           <span className="text-xs font-semibold text-white uppercase tracking-wide">
@@ -298,7 +292,7 @@ export default function GradesPage() {
                               <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
                                 grade.is_active ? 'bg-indigo-50' : 'bg-slate-100'
                               }`}>
-                                <School className={`h-4.5 w-4.5 ${
+                                <School className={`h-4 w-4 ${
                                   grade.is_active ? 'text-indigo-600' : 'text-slate-400'
                                 }`} />
                               </div>
@@ -336,9 +330,9 @@ export default function GradesPage() {
                                 title={grade.is_active ? 'Deactivate grade' : 'Activate grade'}
                               >
                                 {grade.is_active ? (
-                                  <ToggleRight className="h-4.5 w-4.5 text-emerald-500" />
+                                  <ToggleRight className="h-4 w-4 text-emerald-500" />
                                 ) : (
-                                  <ToggleLeft className="h-4.5 w-4.5" />
+                                  <ToggleLeft className="h-4 w-4" />
                                 )}
                               </button>
 

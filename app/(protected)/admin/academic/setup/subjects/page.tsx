@@ -15,9 +15,7 @@ import {
 } from '@/modules/academic/validation/subject.schema';
 import type { Subject } from '@/modules/academic/types/academic.types';
 import { queryKeys } from '@/lib/query-keys';
-import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
-import { Dialog } from '@/shared/components/ui/dialog';
 import {
   BookOpen,
   Loader2,
@@ -28,20 +26,13 @@ import {
   Palette,
   Wrench,
   MoreHorizontal,
-  ChevronRight,
-  LayoutGrid,
   RefreshCw,
   Power,
   PowerOff,
   AlertTriangle,
   CheckCircle2,
   X,
-  ChevronDown,
   Search,
-  Filter,
-  Grid3x3,
-  List,
-  ArrowUpDown,
 } from 'lucide-react';
 
 // ─── Status Configuration ───────────────────────────────────────────────────
@@ -79,7 +70,7 @@ function SkeletonRow() {
 
 // ─── Enterprise Status Badge ────────────────────────────────────────────────
 
-function StatusBadge({ isActive }: { isActive: boolean }) {
+function StatusBadge({ isActive }: { isActive: boolean | null }) {
   return (
     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
       isActive 
@@ -248,7 +239,7 @@ export default function SubjectsPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 bg-gradient-to-br from-indigo-600 to-indigo-700 rounded-xl flex items-center justify-center shadow-sm">
-                <BookOpen className="h-4.5 w-4.5 text-white" />
+                <BookOpen className="h-4 w-4 text-white" />
               </div>
               <div>
                 <h1 className="text-lg font-bold text-slate-900 tracking-tight">Subject Registry</h1>

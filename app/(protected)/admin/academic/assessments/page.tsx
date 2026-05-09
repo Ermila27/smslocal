@@ -1,17 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { 
-  ChevronLeft, 
-  ChevronRight, 
-  ClipboardList, 
-  RefreshCw, 
-  Settings, 
-  Database,
-  ShieldCheck,
-  Zap,
-  BarChart3,
-  GraduationCap
+import {
+  ClipboardCheck, ClipboardList, Database, AlertCircle, BarChart3,
+  ChevronRight, ChevronLeft, GraduationCap, RefreshCw, ShieldCheck,
+  Zap, Loader2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 

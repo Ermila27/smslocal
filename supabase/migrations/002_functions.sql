@@ -127,66 +127,129 @@ END;
 $$;
 
 
+-- ============================================
+-- Migration: update staff ID generator
+-- No academic year dependency — uses current year
+-- Format: STF/00001/2025
+-- ============================================
 
--- generate_staff_id
-CREATE OR REPLACE FUNCTION public.generate_staff_id(p_year_id uuid)
+CREATE OR REPLACE FUNCTION public.generate_staff_id()
 RETURNS text
 LANGUAGE plpgsql
 AS $$
 DECLARE
-    seq_val INTEGER;
-    year_code TEXT;
+    current_year integer;
+    next_seq integer;
+    result text;
 BEGIN
-    -- validate year FIRST
-    SELECT label INTO year_code
-    FROM academic_years
-    WHERE id = p_year_id;
+    current_year := EXTRACT(YEAR FROM NOW())::integer;
 
-    IF year_code IS NULL THEN
-        RAISE EXCEPTION 'Invalid academic year';
-    END IF;
+    INSERT INTO public.id_counters (id_type, year, seq)
+    VALUES ('staff', current_year, 0)
+    ON CONFLICT (id_type, year) DO NOTHING;
 
-    -- atomic upsert + increment
-    INSERT INTO id_counters (id_type, year_id, seq)
-    VALUES ('staff', p_year_id, 1)
-    ON CONFLICT (id_type, year_id)
-    DO UPDATE SET seq = id_counters.seq + 1
-    RETURNING seq INTO seq_val;
+    UPDATE public.id_counters
+    SET seq = seq + 1
+    WHERE id_type = 'staff' AND year = current_year
+    RETURNING seq INTO next_seq;
 
-    RETURN 'STF/' || LPAD(seq_val::TEXT, 4, '0') || '/' || year_code;
+    result := 'STF/' || LPAD(next_seq::text, 4, '0') || '/' || current_year::text;
+
+    RETURN result;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION public.generate_student_id()
+RETURNS text
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    current_year integer;
+    next_seq integer;
+    result text;
+BEGIN
+    -- Current real-world year
+    current_year := EXTRACT(YEAR FROM NOW())::integer;
+
+    -- Ensure counter row exists
+    INSERT INTO public.id_counters (id_type, year, seq)
+    VALUES ('student', current_year, 0)
+    ON CONFLICT (id_type, year) DO NOTHING;
+
+    -- Increment atomically
+    UPDATE public.id_counters
+    SET seq = seq + 1
+    WHERE id_type = 'student'
+      AND year = current_year
+    RETURNING seq INTO next_seq;
+
+    -- Build final ID
+    result := 'STU/' || LPAD(next_seq::text, 4, '0') || '/' || current_year::text;
+
+    RETURN result;
+END;
+$$;
+
+
+-- generate_staff_id
+-- CREATE OR REPLACE FUNCTION public.generate_staff_id(p_year_id uuid)
+-- RETURNS text
+-- LANGUAGE plpgsql
+-- AS $$
+-- DECLARE
+--     seq_val INTEGER;
+--     year_code TEXT;
+-- BEGIN
+--     -- validate year FIRST
+--     SELECT label INTO year_code
+--     FROM academic_years
+--     WHERE id = p_year_id;
+
+--     IF year_code IS NULL THEN
+--         RAISE EXCEPTION 'Invalid academic year';
+--     END IF;
+
+--     -- atomic upsert + increment
+--     INSERT INTO id_counters (id_type, year_id, seq)
+--     VALUES ('staff', p_year_id, 1)
+--     ON CONFLICT (id_type, year_id)
+--     DO UPDATE SET seq = id_counters.seq + 1
+--     RETURNING seq INTO seq_val;
+
+--     RETURN 'STF/' || LPAD(seq_val::TEXT, 4, '0') || '/' || year_code;
+-- END;
+-- $$;
 
 
 -- generate_student_id
-CREATE OR REPLACE FUNCTION public.generate_student_id(p_year_id uuid)
-RETURNS text
-LANGUAGE plpgsql
-AS $$
-DECLARE
-    seq_val INTEGER;
-    year_code TEXT;
-BEGIN
-    -- 1. Validate academic year
-    SELECT label INTO year_code
-    FROM academic_years
-    WHERE id = p_year_id;
+-- CREATE OR REPLACE FUNCTION public.generate_student_id(p_year_id uuid)
+-- RETURNS text
+-- LANGUAGE plpgsql
+-- AS $$
+-- DECLARE
+--     seq_val INTEGER;
+--     year_code TEXT;
+-- BEGIN
+--     -- 1. Validate academic year
+--     SELECT label INTO year_code
+--     FROM academic_years
+--     WHERE id = p_year_id;
 
-    IF year_code IS NULL THEN
-        RAISE EXCEPTION 'Invalid academic year';
-    END IF;
+--     IF year_code IS NULL THEN
+--         RAISE EXCEPTION 'Invalid academic year';
+--     END IF;
 
-    -- 2. Atomic insert + increment
-    INSERT INTO id_counters (id_type, year_id, seq)
-    VALUES ('student', p_year_id, 1)
-    ON CONFLICT (id_type, year_id)
-    DO UPDATE SET seq = id_counters.seq + 1
-    RETURNING seq INTO seq_val;
+--     -- 2. Atomic insert + increment
+--     INSERT INTO id_counters (id_type, year_id, seq)
+--     VALUES ('student', p_year_id, 1)
+--     ON CONFLICT (id_type, year_id)
+--     DO UPDATE SET seq = id_counters.seq + 1
+--     RETURNING seq INTO seq_val;
 
-    -- 3. Build ID
-    RETURN 'STU/' || LPAD(seq_val::TEXT, 4, '0') || '/' || year_code;
-END;
-$$;
+--     -- 3. Build ID
+--     RETURN 'STU/' || LPAD(seq_val::TEXT, 4, '0') || '/' || year_code;
+-- END;
+-- $$;
 
 
 

@@ -14,7 +14,6 @@ import {
   FileText,
   Users,
   TrendingUp,
-  Settings,
   LayoutGrid,
 } from 'lucide-react';
 
@@ -38,8 +37,6 @@ function getBreadcrumbs(pathname: string): BreadcrumbItem[] {
       
       if (parts.includes('years')) {
         breadcrumbs.push({ label: 'Years', href: '/admin/academic/setup/years', icon: Calendar });
-      } else if (parts.includes('terms')) {
-        breadcrumbs.push({ label: 'Terms', href: '/admin/academic/setup/terms', icon: Calendar });
       } else if (parts.includes('subjects')) {
         breadcrumbs.push({ label: 'Subjects', href: '/admin/academic/setup/subjects', icon: BookOpen });
       }
@@ -48,20 +45,12 @@ function getBreadcrumbs(pathname: string): BreadcrumbItem[] {
       
       if (parts.includes('grades')) {
         breadcrumbs.push({ label: 'Grades', href: '/admin/academic/structure/grades', icon: Layers });
-      } else if (parts.includes('sections')) {
-        breadcrumbs.push({ label: 'Sections', href: '/admin/academic/structure/sections', icon: Users });
       }
     } else if (parts.includes('assessments')) {
       breadcrumbs.push({ label: 'Assessments', href: '/admin/academic/assessments' });
       
       if (parts.includes('schemes')) {
         breadcrumbs.push({ label: 'Schemes', href: '/admin/academic/assessments/schemes', icon: FileText });
-      }
-    } else if (parts.includes('curriculum')) {
-      breadcrumbs.push({ label: 'Curriculum', href: '/admin/academic/curriculum' });
-      
-      if (parts.includes('grade-subjects')) {
-        breadcrumbs.push({ label: 'Grade-Subjects', href: '/admin/academic/curriculum/grade-subjects', icon: TrendingUp });
       }
     }
   } else if (parts.includes('students')) {
@@ -83,12 +72,9 @@ function getBreadcrumbs(pathname: string): BreadcrumbItem[] {
 
 function getSectionTitle(pathname: string): string {
   if (pathname.includes('/academic/setup/years')) return 'Academic Years';
-  if (pathname.includes('/academic/setup/terms')) return 'Academic Terms';
   if (pathname.includes('/academic/setup/subjects')) return 'Subject Catalog';
   if (pathname.includes('/academic/structure/grades')) return 'Grade Levels';
-  if (pathname.includes('/academic/structure/sections')) return 'Class Sections';
   if (pathname.includes('/academic/assessments/schemes')) return 'Assessment Schemes';
-  if (pathname.includes('/academic/curriculum/grade-subjects')) return 'Curriculum Mapping';
   if (pathname.includes('/students')) return 'Student Management';
   if (pathname.includes('/staff')) return 'Staff Registry';
   if (pathname.includes('/assignments')) return 'Staff Assignments';

@@ -3,7 +3,28 @@ SET search_path TO public;
 -- =========================
 -- Academic Years
 -- =========================
- 
+CREATE TABLE academic_years (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+
+    label varchar(50) NOT NULL UNIQUE,
+
+    is_current boolean DEFAULT false,
+
+    status varchar(20) NOT NULL DEFAULT 'PLANNING'
+        CHECK (
+            status IN (
+                'PLANNING',
+                'REGISTRATION',
+                'ACTIVE',
+                'FINALIZED',
+                'ARCHIVED'
+            )
+        ),
+
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
+);
+
 -- Only ONE current year
 CREATE UNIQUE INDEX idx_one_current_year
 ON academic_years (is_current)
@@ -240,25 +261,25 @@ CREATE INDEX idx_enrollments_section ON enrollments(section_id);
 -- =========================
 -- Assignments
 -- =========================
-CREATE TABLE assignments (
+CREATE TABLE public.teaching_assignments (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
 
-    grade_subject_id uuid NOT NULL REFERENCES grade_subject_schemes(id),
-    section_id uuid NOT NULL REFERENCES sections(id),
-    term_id uuid NOT NULL REFERENCES terms(id),
+    grade_subject_id uuid NOT NULL REFERENCES public.grade_subject_schemes(id),
+    section_id uuid NOT NULL REFERENCES public.sections(id),
+    term_id uuid NOT NULL REFERENCES public.terms(id) ON DELETE CASCADE,
 
-    staff_id uuid NULL, -- optional teacher assignment
+    staff_id uuid NOT NULL,
 
     created_at timestamptz DEFAULT now(),
     updated_at timestamptz DEFAULT now(),
 
-    created_by uuid, -- audit
+    created_by uuid,
 
-    UNIQUE (grade_subject_id, section_id, term_id)
+    UNIQUE (term_id, grade_subject_id, section_id) 
 );
 
-CREATE INDEX idx_assignments_section ON assignments(section_id);
-CREATE INDEX idx_assignments_term ON assignments(term_id);
+CREATE INDEX idx_assignments_section ON teaching_assignments(section_id);
+CREATE INDEX idx_assignments_term ON teaching_assignments(term_id);
 
 
 -- =========================
@@ -267,12 +288,12 @@ CREATE INDEX idx_assignments_term ON assignments(term_id);
 CREATE TABLE marks (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     enrollment_id uuid NOT NULL REFERENCES enrollments(id),
-    assignment_id uuid NOT NULL REFERENCES assignments(id),
+    teaching_assignment_id uuid NOT NULL REFERENCES teaching_assignments(id),
     component_id uuid NOT NULL REFERENCES assessment_components(id),
     raw_score numeric(5,2),
     created_at timestamptz DEFAULT now(),
 
-    UNIQUE (enrollment_id, assignment_id, component_id)
+    UNIQUE (enrollment_id, teaching_assignment_id, component_id)
 );
 
 CREATE INDEX idx_marks_enrollment ON marks(enrollment_id);

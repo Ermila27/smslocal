@@ -1,53 +1,69 @@
 // modules/assignments/repository/assignment.repository.interface.ts
-import type { AssignmentRow } from '../types/assignment.types';
 
-export interface AssignmentWithJoins {
-  id: string;
-  staff_id: string | null;
-  grade_subject_id: string;
-  section_id: string;
-  term_id: string;
-  is_active: boolean | null;
-  created_at: string;
-  staff_first_name?: string;
-  staff_middle_name?: string;
-  staff_last_name?: string;
-  subject_name?: string;
-  subject_code?: string;
-  subject_category?: string;
-  grade_name?: string;
-  section_label?: string;
-}
+import type {
+  CreateTeachingAssignmentDto,
+  TeachingAssignmentDetails,
+  TeachingAssignmentRow,
+  SectionTeachingAssignmentRow,
+  TeachingAssignmentLookupParams
+} from '../types';
 
-export interface IAssignmentRepository {
-  create(data: {
-    staff_id: string | null;
-    grade_subject_id: string;
-    section_id: string;
-    term_id: string;
-  }): Promise<AssignmentRow>;
+export interface ITeachingAssignmentRepository {
+  /* ---------------------------------------------------------------------- */
+  /*                              Entity Writes                             */
+  /* ---------------------------------------------------------------------- */
 
-  findById(id: string): Promise<AssignmentRow | null>;
+  create(
+    data: CreateTeachingAssignmentDto
+  ): Promise<TeachingAssignmentRow>;
 
-  exists(params: {
-    grade_subject_id: string;
-    section_id: string;
-    term_id: string;
-  }): Promise<boolean>;
+  updateTeacher(
+    assignmentId: string,
+    staffId: string
+  ): Promise<TeachingAssignmentRow>;
 
-  getMarksCount(assignmentId: string): Promise<number>;
+  /* ---------------------------------------------------------------------- */
+  /*                               Entity Reads                             */
+  /* ---------------------------------------------------------------------- */
 
-  getBySectionAndTerm(sectionId: string, termId: string): Promise<AssignmentRow[]>;
+  findById(
+    assignmentId: string
+  ): Promise<TeachingAssignmentRow | null>;
 
-  getByTeacherAndTerm(staffId: string, termId: string): Promise<AssignmentRow[]>;
+  exists(
+    params: TeachingAssignmentLookupParams
+  ): Promise<boolean>;
 
-  getBySectionsAndTerm(sectionIds: string[], termId: string): Promise<AssignmentRow[]>;
+  /* ---------------------------------------------------------------------- */
+  /*                               Read Queries                             */
+  /* ---------------------------------------------------------------------- */
 
-  getBySectionsAndTermWithJoins(sectionIds: string[], termId: string): Promise<AssignmentWithJoins[]>;
+  getAssignmentsBySection(
+    sectionId: string,
+    termId: string
+  ): Promise<TeachingAssignmentDetails[]>;
 
-  updateStatus(assignmentId: string, is_active: boolean): Promise<void>;
+  getAssignmentsBySections(
+    sectionIds: string[],
+    termId: string
+  ): Promise<TeachingAssignmentDetails[]>;
 
-  update(id: string, data: { staff_id: string }): Promise<AssignmentRow>;
+  getAssignmentsByTeacher(
+    staffId: string,
+    termId: string
+  ): Promise<TeachingAssignmentDetails[]>;
 
-  softDelete(id: string): Promise<void>;
+  /* ---------------------------------------------------------------------- */
+  /*                              Aggregations                              */
+  /* ---------------------------------------------------------------------- */
+
+  countTeacherAssignments(
+    teacherId: string,
+    termId: string
+  ): Promise<number>;
+
+  getSectionTeachingRows(
+  sectionId: string,
+  termId: string
+): Promise<SectionTeachingAssignmentRow[]>;
 }

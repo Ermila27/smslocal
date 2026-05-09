@@ -14,12 +14,11 @@ import {
   unlinkGradeSubjectAction,
   updateGradeSubjectStreamTypeAction,
 } from '@/modules/academic/actions/subject.actions';
-import { queryKeys } from '@/lib/query-keys';
 import { Button } from '@/shared/components/ui/button';
 import {
-  ArrowLeft, ChevronRight, LayoutGrid, BookOpen, Plus, Trash2,
-  Loader2, FlaskConical, Globe, CheckCircle2, X, Tag, AlertCircle,
-  Search, Filter
+  ArrowLeft, ChevronRight, BookOpen, Plus, Trash2,
+  Loader2, X, Tag, AlertCircle,
+  Search
 } from 'lucide-react';
 import type { GradeSubjectsPageData, GradeCurriculumDetail, Subject } from '@/modules/academic/types/subject.types';
 
@@ -360,7 +359,17 @@ export default function GradeSubjectsPage() {
 
 // ── Sub-components ─────────────────────────────────────────────────────────────
 
-function CurriculumTable({ title, icon, rows, isStream, onUnlink, onStreamChange, isPending }: any) {
+interface CurriculumTableProps {
+  title: string;
+  icon: React.ReactNode;
+  rows: GradeCurriculumDetail[];
+  isStream: boolean;
+  onUnlink: (id: string) => void;
+  onStreamChange: (subjectId: string, stream: 'natural' | 'social' | null) => void;
+  isPending: boolean;
+}
+
+function CurriculumTable({ title, icon, rows, isStream, onUnlink, onStreamChange, isPending }: CurriculumTableProps) {
   if (rows.length === 0) return null;
 
   return (

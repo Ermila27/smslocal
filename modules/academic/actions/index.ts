@@ -43,10 +43,9 @@ export {
   // ─── Grade-Subject Mapping ───
   getGradeWithSubjectsAction,
   getGradeSubjectAssignmentsAction,
-  getGradeSubjectDetailsAction,
+  getGradeCurriculumDetailsAction,
   getAvailableSubjectsForGradeAction,
   linkGradeSubjectAction,
-  linkGradeSubjectsFromTemplateAction,
   unlinkGradeSubjectAction,
   updateGradeSubjectSchemeAction,
   updateGradeSubjectStreamTypeAction,
@@ -54,5 +53,5 @@ export {
 
 export * from './assessment.actions';
 
-export type { SeedLevel } from './academic.actions';
+export type { SeedLevel, AcademicSetupData } from './academic.actions';
  

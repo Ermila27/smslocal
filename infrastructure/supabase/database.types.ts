@@ -27,7 +27,7 @@ export type AssessmentComponent = Tables<"assessment_components">;
 export type GradeSubjectScheme = Tables<"grade_subject_schemes">;
 
 // --- Teaching & Grading ---
-export type Assignment = Tables<"assignments">;
+export type Assignment = Tables<"teaching_assignments">;
 export type Enrollment = Tables<"enrollments">;
 export type Mark = Tables<"marks">;
 
@@ -39,7 +39,7 @@ export type Mark = Tables<"marks">;
 export type AcademicYearInsert = TablesInsert<"academic_years">;
 export type AssessmentComponentInsert = TablesInsert<"assessment_components">;
 export type AssessmentSchemeInsert = TablesInsert<"assessment_schemes">;
-export type AssignmentInsert = TablesInsert<"assignments">;
+export type AssignmentInsert = TablesInsert<"teaching_assignments">;
 export type EnrollmentInsert = TablesInsert<"enrollments">;
 export type GradeInsert = TablesInsert<"grades">;
 export type GradeSubjectSchemeInsert = TablesInsert<"grade_subject_schemes">;
@@ -59,7 +59,7 @@ export type TermInsert = TablesInsert<"terms">; // status required
 export type AcademicYearUpdate = TablesUpdate<"academic_years">;
 export type AssessmentComponentUpdate = TablesUpdate<"assessment_components">;
 export type AssessmentSchemeUpdate = TablesUpdate<"assessment_schemes">;
-export type AssignmentUpdate = TablesUpdate<"assignments">;
+export type AssignmentUpdate = TablesUpdate<"teaching_assignments">;
 export type EnrollmentUpdate = TablesUpdate<"enrollments">;
 export type GradeUpdate = TablesUpdate<"grades">;
 export type GradeSubjectSchemeUpdate = TablesUpdate<"grade_subject_schemes">;

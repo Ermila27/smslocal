@@ -1,7 +1,7 @@
 'use client';
 
 import React, {
-  useState, useEffect, useMemo, useCallback,
+  useState, useEffect, useMemo,
   useTransition, useRef,
 } from 'react';
 import Link from 'next/link';
@@ -12,12 +12,10 @@ import {
 } from '@/modules/academic/actions';
 import { useAcademicSystem } from '@/modules/academic/hooks/use-academic-system';
 import type { AcademicYearStatus } from '@/modules/academic/types/academic.types';
-import { Button } from '@/shared/components/ui/button';
 import {
-  Calendar, CheckCircle2, Clock3, Archive,
-  ChevronRight, AlertTriangle, RotateCw,
+  AlertTriangle, RotateCw,
   Sparkles, ChevronDown, ArrowRight,
-  LayoutGrid, RefreshCw,
+  RefreshCw,
 } from 'lucide-react';
 import {
   getValidAcademicYearRange,
@@ -26,7 +24,6 @@ import {
   getCurrentAcademicYearStart,
   getAcademicYearSuggestions,
 } from '@/lib/ethio-calendar';
-import { SmartGuidance } from '@/shared/components/layout/SmartGuidance';
 import { cn } from '@/lib/utils';
 import { useQueryClient } from '@tanstack/react-query';
 import { Input } from '@/shared/components/ui';

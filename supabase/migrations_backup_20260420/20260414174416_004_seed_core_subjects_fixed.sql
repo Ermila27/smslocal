@@ -19,4 +19,4 @@ VALUES
   ('Physical Education', 'PE', 'arts', TRUE, TRUE),
   ('Advanced Mathematics', 'AMTH', 'mathematics', FALSE, TRUE),
   ('Economics', 'ECO', 'social_sciences', TRUE, TRUE)
-ON CONFLICT (name) DO NOTHING;
+ON CONFLICT (name) DO NOTHING; 

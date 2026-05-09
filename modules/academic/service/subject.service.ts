@@ -1,17 +1,17 @@
 // modules/academic/service/subject.service.ts
 import { ISubjectRepository } from '../repository/subject.repository.interface';
-import { ISubjectRepository as IGradeSubjectRepository } from '../repository/subject.repository.interface';
-import { subjectValidation, ETHIOPIAN_SUBJECTS, GRADE_SUBJECT_TEMPLATES, type SubjectKey, type GradeSubjectTemplateKey } from '../validation/subject.schema';
+import { subjectValidation } from '../validation/subject.schema';
 import type {
   Subject,
   SubjectWithStats,
-  GradeWithSubjects,
   CreateSubjectDto,
   UpdateSubjectDto,
   LinkGradeSubjectDto,
-  BatchLinkSubjectsDto,
-  GradeSubjectsPageData,
+  GradeWithSubjects,
   GradeCurriculumDetail,
+  GradeSubjectsPageData,
+  StreamType,
+  SubjectWithGrades,
 } from '../types/subject.types';
 
 export class SubjectService {

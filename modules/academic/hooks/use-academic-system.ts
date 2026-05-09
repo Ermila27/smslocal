@@ -8,9 +8,23 @@ import type { AcademicYear } from '@/modules/academic/types/academic.types';
 import { useLaunchCenter } from '@/modules/launch-center/hooks/use-launch-center';
 import { useLaunchCenterStore } from '@/modules/launch-center/store/launch-center.store';
 import { evaluateSystem } from '@/modules/academic/rules/truth.engine';
+import type { EvaluatedSystem } from '@/modules/academic/rules/truth.engine';
 import type { AcademicSetupData } from '@/modules/academic/actions/academic.actions';
 
-export function useAcademicSystem() {
+export interface AcademicSystemData {
+  isLoading: boolean;
+  error: Error | null;
+  system: EvaluatedSystem | null;
+  allYears: AcademicYear[];
+  workingYear: AcademicYear | null;
+  viewingYear: AcademicYear | null;
+  viewingYearId: string | null;
+  currentYear: AcademicYear | null;
+  global: AcademicSetupData['global'] | null;
+  yearData: AcademicSetupData['year'] | null;
+}
+
+export function useAcademicSystem(): AcademicSystemData {
   const { data, isLoading, error } = useLaunchCenter();
   const viewingYearId = useLaunchCenterStore((s) => s.viewingYearId);
 

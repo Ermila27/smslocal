@@ -1,59 +1,99 @@
 // infrastructure/supabase/repositories/assignment.repository.ts
-import { supabaseAdmin } from '../admin';
-import type { IAssignmentRepository, AssignmentWithJoins } from '@/modules/assignments/repository/assignment.repository.interface';
-import type { AssignmentRow } from '@/modules/assignments/types/assignment.types';
 
-export class AssignmentRepository implements IAssignmentRepository {
-  async create(data: {
-    staff_id: string | null;
-    grade_subject_id: string;
-    section_id: string;
-    term_id: string;
-  }): Promise<AssignmentRow> {
+import { supabaseAdmin } from '../admin';
+
+import type { Database } from '../autoDbTypes';
+
+import type { ITeachingAssignmentRepository } from '@/modules/assignments/repository/assignment.repository.interface';
+
+import type {
+  CreateTeachingAssignmentDto,
+  SectionTeachingAssignmentRow,
+  TeachingAssignmentDetails,
+  TeachingAssignmentLookupParams,
+  TeachingAssignmentRow,
+} from '@/modules/assignments/types';
+
+type TeachingAssignmentInsert =
+  Database['public']['Tables']['teaching_assignments']['Insert'];
+
+export class TeachingAssignmentRepository
+  implements ITeachingAssignmentRepository
+{
+  /* -------------------------------------------------------------------------- */
+  /*                                   CREATE                                   */
+  /* -------------------------------------------------------------------------- */
+
+  async create(
+    data: CreateTeachingAssignmentDto
+  ): Promise<TeachingAssignmentRow> {
+    const payload: TeachingAssignmentInsert = {
+      grade_subject_id: data.grade_subject_id,
+      section_id: data.section_id,
+      term_id: data.term_id,
+      staff_id: data.staff_id,
+      created_by: data.created_by ?? null,
+    };
+
     const { data: assignment, error } = await supabaseAdmin
-      .from('assignments')
-      .insert({
-        staff_id: data.staff_id,
-        grade_subject_id: data.grade_subject_id,
-        section_id: data.section_id,
-        term_id: data.term_id,
-        is_active: true,
-      })
-      .select()
+      .from('teaching_assignments')
+      .insert(payload)
+      .select('*')
       .single();
 
     if (error) {
-      throw new Error(`Failed to create assignment: ${error.message}`);
+      throw new Error(
+        `Failed to create teaching assignment: ${error.message}`
+      );
     }
 
     if (!assignment) {
-      throw new Error('No assignment record returned after insert');
+      throw new Error('Teaching assignment was not created');
     }
 
-    return assignment as AssignmentRow;
+    return assignment as TeachingAssignmentRow;
   }
 
-  async findById(id: string): Promise<AssignmentRow | null> {
-    const { data, error } = await supabaseAdmin
-      .from('assignments')
+  /* -------------------------------------------------------------------------- */
+  /*                              UPDATE TEACHER                                */
+  /* -------------------------------------------------------------------------- */
+
+  async updateTeacher(
+    assignmentId: string,
+    staffId: string
+  ): Promise<TeachingAssignmentRow> {
+    const { data: assignment, error } = await supabaseAdmin
+      .from('teaching_assignments')
+      .update({
+        staff_id: staffId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', assignmentId)
       .select('*')
-      .eq('id', id)
-      .maybeSingle();
+      .single();
 
     if (error) {
-      throw new Error(`Failed to find assignment: ${error.message}`);
+      throw new Error(
+        `Failed to update assignment teacher: ${error.message}`
+      );
     }
 
-    return (data || null) as AssignmentRow | null;
+    if (!assignment) {
+      throw new Error('Teaching assignment not found');
+    }
+
+    return assignment as TeachingAssignmentRow;
   }
 
-  async exists(params: {
-    grade_subject_id: string;
-    section_id: string;
-    term_id: string;
-  }): Promise<boolean> {
+  /* -------------------------------------------------------------------------- */
+  /*                                   EXISTS                                   */
+  /* -------------------------------------------------------------------------- */
+
+  async exists(
+    params: TeachingAssignmentLookupParams
+  ): Promise<boolean> {
     const { data, error } = await supabaseAdmin
-      .from('assignments')
+      .from('teaching_assignments')
       .select('id')
       .eq('grade_subject_id', params.grade_subject_id)
       .eq('section_id', params.section_id)
@@ -61,162 +101,452 @@ export class AssignmentRepository implements IAssignmentRepository {
       .maybeSingle();
 
     if (error) {
-      throw new Error(`Failed to check assignment existence: ${error.message}`);
+      throw new Error(
+        `Failed to check teaching assignment existence: ${error.message}`
+      );
     }
 
     return !!data;
   }
 
-  async getMarksCount(assignmentId: string): Promise<number> {
-    const { count, error } = await supabaseAdmin
-      .from('marks')
-      .select('*', { count: 'exact', head: true })
-      .eq('assignment_id', assignmentId);
+  /* -------------------------------------------------------------------------- */
+  /*                                  FIND ONE                                  */
+  /* -------------------------------------------------------------------------- */
+
+  async findById(
+    assignmentId: string
+  ): Promise<TeachingAssignmentRow | null> {
+    const { data, error } = await supabaseAdmin
+      .from('teaching_assignments')
+      .select('*')
+      .eq('id', assignmentId)
+      .maybeSingle();
 
     if (error) {
-      throw new Error(`Failed to count marks for assignment: ${error.message}`);
+      throw new Error(
+        `Failed to fetch teaching assignment: ${error.message}`
+      );
     }
 
-    return count || 0;
+    return (data || null) as TeachingAssignmentRow | null;
   }
 
-  async getBySectionAndTerm(sectionId: string, termId: string): Promise<AssignmentRow[]> {
+  /* -------------------------------------------------------------------------- */
+  /*                           SECTION ASSIGNMENTS                              */
+  /* -------------------------------------------------------------------------- */
+
+  async getAssignmentsBySection(
+    sectionId: string,
+    termId: string
+  ): Promise<TeachingAssignmentDetails[]> {
     const { data, error } = await supabaseAdmin
-      .from('assignments')
-      .select('*')
+      .from('teaching_assignments')
+      .select(`
+        id,
+        term_id,
+        section_id,
+        grade_subject_id,
+        staff_id,
+        created_at,
+
+        section:sections (
+          id,
+          label
+        ),
+
+        staff:staff (
+          id,
+          first_name,
+          middle_name,
+          last_name
+        ),
+
+        grade_subject:grade_subject_schemes (
+          id,
+
+          subject:subjects (
+            id,
+            name,
+            code,
+            category
+          ),
+
+          grade:grades (
+            id,
+            level_name
+          )
+        ),
+
+        term:terms (
+          id,
+          name
+        )
+      `)
       .eq('section_id', sectionId)
       .eq('term_id', termId)
-      .eq('is_active', true)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: true });
 
     if (error) {
-      throw new Error(`Failed to fetch assignments for section and term: ${error.message}`);
+      throw new Error(
+        `Failed to fetch section assignments: ${error.message}`
+      );
     }
 
-    return (data || []) as AssignmentRow[];
+    return this.mapAssignments(data || []);
   }
 
-  async getByTeacherAndTerm(staffId: string, termId: string): Promise<AssignmentRow[]> {
-    const { data, error } = await supabaseAdmin
-      .from('assignments')
-      .select('*')
-      .eq('staff_id', staffId)
-      .eq('term_id', termId)
-      .eq('is_active', true)
-      .order('created_at', { ascending: false });
+  /* -------------------------------------------------------------------------- */
+  /*                          MULTI SECTION ASSIGNMENTS                         */
+  /* -------------------------------------------------------------------------- */
 
-    if (error) {
-      throw new Error(`Failed to fetch assignments for teacher and term: ${error.message}`);
-    }
-
-    return (data || []) as AssignmentRow[];
-  }
-
-  async updateStatus(assignmentId: string, is_active: boolean): Promise<void> {
-    const { error } = await supabaseAdmin
-      .from('assignments')
-      .update({ is_active })
-      .eq('id', assignmentId);
-
-    if (error) {
-      throw new Error(`Failed to update assignment status: ${error.message}`);
-    }
-  }
-
-  async update(id: string, data: { staff_id: string }): Promise<AssignmentRow> {
-    const { data: assignment, error } = await supabaseAdmin
-      .from('assignments')
-      .update({ staff_id: data.staff_id })
-      .eq('id', id)
-      .select()
-      .single();
-
-    if (error) {
-      throw new Error(`Failed to update assignment: ${error.message}`);
-    }
-
-    if (!assignment) {
-      throw new Error('Assignment not found');
-    }
-
-    return assignment as AssignmentRow;
-  }
-
-  async softDelete(id: string): Promise<void> {
-    const { error } = await supabaseAdmin
-      .from('assignments')
-      .update({
-        is_active: false,
-        deleted_at: new Date().toISOString(),
-      } as any)
-      .eq('id', id);
-
-    if (error) {
-      throw new Error(`Failed to soft delete assignment: ${error.message}`);
-    }
-  }
-
-  async getBySectionsAndTerm(sectionIds: string[], termId: string): Promise<AssignmentRow[]> {
+  async getAssignmentsBySections(
+    sectionIds: string[],
+    termId: string
+  ): Promise<TeachingAssignmentDetails[]> {
     if (sectionIds.length === 0) {
       return [];
     }
 
     const { data, error } = await supabaseAdmin
-      .from('assignments')
-      .select('*')
-      .in('section_id', sectionIds)
-      .eq('term_id', termId)
-      .eq('is_active', true)
-      .order('created_at', { ascending: false });
-
-    if (error) {
-      throw new Error(`Failed to fetch assignments: ${error.message}`);
-    }
-
-    return (data || []) as AssignmentRow[];
-  }
-
-  async getBySectionsAndTermWithJoins(sectionIds: string[], termId: string): Promise<AssignmentWithJoins[]> {
-    if (sectionIds.length === 0) {
-      return [];
-    }
-
-    const { data, error } = await supabaseAdmin
-      .from('assignments')
+      .from('teaching_assignments')
       .select(`
-        *,
-        staff:staff(first_name, middle_name, last_name),
-        grade_subject:grade_subject_schemes(
-          subject:subjects(name, code, category),
-          grade:grades(level_name)
+        id,
+        term_id,
+        section_id,
+        grade_subject_id,
+        staff_id,
+        created_at,
+
+        section:sections (
+          id,
+          label
         ),
-        section:sections(label)
+
+        staff:staff (
+          id,
+          first_name,
+          middle_name,
+          last_name
+        ),
+
+        grade_subject:grade_subject_schemes (
+          id,
+
+          subject:subjects (
+            id,
+            name,
+            code,
+            category
+          ),
+
+          grade:grades (
+            id,
+            level_name
+          )
+        ),
+
+        term:terms (
+          id,
+          name
+        )
       `)
       .in('section_id', sectionIds)
       .eq('term_id', termId)
-      .eq('is_active', true)
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: true });
 
     if (error) {
-      throw new Error(`Failed to fetch assignments with joins: ${error.message}`);
+      throw new Error(
+        `Failed to fetch multi-section assignments: ${error.message}`
+      );
     }
 
-    return (data || []).map((d: any) => ({
-      id: d.id,
-      staff_id: d.staff_id,
-      grade_subject_id: d.grade_subject_id,
-      section_id: d.section_id,
-      term_id: d.term_id,
-      is_active: d.is_active,
-      created_at: d.created_at,
-      staff_first_name: d.staff?.first_name,
-      staff_middle_name: d.staff?.middle_name,
-      staff_last_name: d.staff?.last_name,
-      subject_name: d.grade_subject?.subject?.name,
-      subject_code: d.grade_subject?.subject?.code,
-      subject_category: d.grade_subject?.subject?.category,
-      grade_name: d.grade_subject?.grade?.level_name,
-      section_label: d.section?.label,
+    return this.mapAssignments(data || []);
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*                           TEACHER ASSIGNMENTS                              */
+  /* -------------------------------------------------------------------------- */
+
+  async getAssignmentsByTeacher(
+    staffId: string,
+    termId: string
+  ): Promise<TeachingAssignmentDetails[]> {
+    const { data, error } = await supabaseAdmin
+      .from('teaching_assignments')
+      .select(`
+        id,
+        term_id,
+        section_id,
+        grade_subject_id,
+        staff_id,
+        created_at,
+
+        section:sections (
+          id,
+          label
+        ),
+
+        staff:staff (
+          id,
+          first_name,
+          middle_name,
+          last_name
+        ),
+
+        grade_subject:grade_subject_schemes (
+          id,
+
+          subject:subjects (
+            id,
+            name,
+            code,
+            category
+          ),
+
+          grade:grades (
+            id,
+            level_name
+          )
+        ),
+
+        term:terms (
+          id,
+          name
+        )
+      `)
+      .eq('staff_id', staffId)
+      .eq('term_id', termId)
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      throw new Error(
+        `Failed to fetch teacher assignments: ${error.message}`
+      );
+    }
+
+    return this.mapAssignments(data || []);
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*                                  MAPPERS                                   */
+  /* -------------------------------------------------------------------------- */
+
+  private mapAssignments(rows: any[]): TeachingAssignmentDetails[] {
+    return rows.map((row) => ({
+      id: row.id,
+
+      term_id: row.term_id,
+      section_id: row.section_id,
+      grade_subject_id: row.grade_subject_id,
+      staff_id: row.staff_id,
+
+      created_at: row.created_at,
+
+      subject_name: row.grade_subject?.subject?.name ?? '',
+      subject_code: row.grade_subject?.subject?.code ?? '',
+      subject_category: row.grade_subject?.subject?.category ?? null,
+
+      grade_name: row.grade_subject?.grade?.level_name ?? '',
+
+      section_label: row.section?.label ?? '',
+
+      term_name: row.term?.name ?? '',
+
+      teacher_name: [
+        row.staff?.first_name,
+        row.staff?.middle_name,
+        row.staff?.last_name,
+      ]
+        .filter(Boolean)
+        .join(' '),
     }));
   }
+
+  /* -------------------------------------------------------------------------- */
+  /*                         SECTION TEACHING OVERVIEW ROWS                     */
+  /* -------------------------------------------------------------------------- */
+
+  async getSectionTeachingRows(
+    sectionId: string,
+    termId: string
+  ): Promise<SectionTeachingAssignmentRow[]> {
+    const { data: section, error: sectionError } = await supabaseAdmin
+      .from('sections')
+      .select('id, grade_id, academic_year_id')
+      .eq('id', sectionId)
+      .maybeSingle();
+
+    if (sectionError) {
+      throw new Error(
+        `Failed to fetch section for teaching rows: ${sectionError.message}`
+      );
+    }
+
+    if (!section) {
+      throw new Error('Section not found');
+    }
+
+    const { data: gradeSubjects, error: gradeSubjectsError } =
+      await supabaseAdmin
+        .from('grade_subject_schemes')
+        .select(`
+          id,
+          subject:subjects (
+            id,
+            name,
+            code,
+            category
+          )
+        `)
+        .eq('grade_id', section.grade_id)
+        .eq('academic_year_id', section.academic_year_id)
+        .eq('is_active', true);
+
+    if (gradeSubjectsError) {
+      throw new Error(
+        `Failed to fetch grade subjects for section: ${gradeSubjectsError.message}`
+      );
+    }
+
+    const { data: assignments, error: assignmentsError } =
+      await supabaseAdmin
+        .from('teaching_assignments')
+        .select(`
+          id,
+          grade_subject_id,
+          staff_id
+        `)
+        .eq('section_id', sectionId)
+        .eq('term_id', termId);
+
+    if (assignmentsError) {
+      throw new Error(
+        `Failed to fetch teaching assignments for section: ${assignmentsError.message}`
+      );
+    }
+
+    const assignmentByGradeSubject = new Map(
+      (assignments ?? []).map((assignment) => [
+        assignment.grade_subject_id,
+        assignment,
+      ])
+    );
+
+    const teacherIds = Array.from(
+      new Set(
+        (assignments ?? [])
+          .map((assignment) => assignment.staff_id)
+          .filter(Boolean)
+      )
+    );
+
+    const staffById = new Map<
+      string,
+      {
+        first_name: string;
+        middle_name: string | null;
+        last_name: string;
+      }
+    >();
+
+    if (teacherIds.length > 0) {
+      const { data: staffRows, error: staffError } =
+        await supabaseAdmin
+          .from('staff')
+          .select('id, first_name, middle_name, last_name')
+          .in('id', teacherIds);
+
+      if (staffError) {
+        throw new Error(
+          `Failed to fetch assigned teachers: ${staffError.message}`
+        );
+      }
+
+      for (const staff of staffRows ?? []) {
+        staffById.set(staff.id, staff);
+      }
+    }
+
+    const workloadByTeacher = new Map<string, number>();
+
+    if (teacherIds.length > 0) {
+      const { data: workloadRows, error: workloadError } =
+        await supabaseAdmin
+          .from('teaching_assignments')
+          .select('staff_id')
+          .eq('term_id', termId)
+          .in('staff_id', teacherIds);
+
+      if (workloadError) {
+        throw new Error(
+          `Failed to fetch teacher workloads: ${workloadError.message}`
+        );
+      }
+
+      for (const row of workloadRows ?? []) {
+        workloadByTeacher.set(
+          row.staff_id,
+          (workloadByTeacher.get(row.staff_id) ?? 0) + 1
+        );
+      }
+    }
+
+    return (gradeSubjects ?? [])
+      .map((gradeSubject) => {
+        const assignment = assignmentByGradeSubject.get(gradeSubject.id);
+        const staff = assignment?.staff_id
+          ? staffById.get(assignment.staff_id)
+          : null;
+        const teacherName = staff
+          ? [
+              staff.first_name,
+              staff.middle_name,
+              staff.last_name,
+            ]
+              .filter(Boolean)
+              .join(' ')
+          : null;
+
+        return {
+          assignment_id: assignment?.id ?? null,
+          grade_subject_id: gradeSubject.id,
+          subject_name: gradeSubject.subject?.name ?? '',
+          subject_code: gradeSubject.subject?.code ?? null,
+          subject_category: gradeSubject.subject?.category ?? null,
+          teacher_id: assignment?.staff_id ?? null,
+          teacher_name: teacherName,
+          workload_count: assignment?.staff_id
+            ? workloadByTeacher.get(assignment.staff_id) ?? 0
+            : 0,
+          status: assignment ? 'assigned' : 'missing',
+        } satisfies SectionTeachingAssignmentRow;
+      })
+      .sort((a, b) => a.subject_name.localeCompare(b.subject_name));
+  }
+  
+
+
+  async countTeacherAssignments(
+  teacherId: string,
+  termId: string
+): Promise<number> {
+  const { count, error } = await supabaseAdmin
+    .from('teaching_assignments')
+    .select('*', {
+      count: 'exact',
+      head: true,
+    })
+    .eq('staff_id', teacherId)
+    .eq('term_id', termId);
+
+  if (error) {
+    throw new Error(
+      `Failed to count teacher assignments: ${error.message}`
+    );
+  }
+
+  return count || 0;
 }
+}
+
+

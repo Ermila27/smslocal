@@ -4,23 +4,7 @@ import { Suspense, useRef, useEffect, useState } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { useLaunchCenterStore } from '@/modules/launch-center/store/launch-center.store';
 import { useAcademicSystem } from '@/modules/academic/hooks/use-academic-system';
-
-// ─── CUSTOM HOOK FOR CLICK OUTSIDE ─────────────────────────────────────────────
-
-function useClickOutside(ref: React.RefObject<HTMLElement>, handler: () => void) {
-  useEffect(() => {
-    const listener = (event: MouseEvent | TouchEvent) => {
-      if (!ref.current || ref.current.contains(event.target as Node)) return;
-      handler();
-    };
-    document.addEventListener('mousedown', listener);
-    document.addEventListener('touchstart', listener);
-    return () => {
-      document.removeEventListener('mousedown', listener);
-      document.removeEventListener('touchstart', listener);
-    };
-  }, [ref, handler]);
-}
+import { useClickOutside } from '@/shared/hooks/use-click-outside';
 
 // ─── INNER (needs Suspense for useSearchParams) ───────────────────────────────
 

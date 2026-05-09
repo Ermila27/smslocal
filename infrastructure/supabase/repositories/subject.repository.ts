@@ -10,6 +10,8 @@ import type {
   LinkGradeSubjectDto,
   GradeWithSubjects,
   SubjectWithGrades,
+  GradeCurriculumDetail,
+  StreamType,
 } from "@/modules/academic/types/subject.types";
 
 export class SubjectRepository implements ISubjectRepository {
@@ -395,7 +397,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
     const mappingIds = data.map(d => d.id);
     
     const { data: assignments } = await supabase
-      .from("assignments")
+      .from("teaching_assignments")
       .select("grade_subject_id")
       .in("grade_subject_id", mappingIds);
 
@@ -501,7 +503,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
 
     if (mappingIds.length > 0) {
       const { data: assignments } = await supabase
-        .from("assignments")
+        .from("teaching_assignments")
         .select("id, grade_subject_id")
         .in("grade_subject_id", mappingIds);
 
@@ -513,10 +515,10 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
       if (assignIds.length > 0) {
         const { data: marks } = await supabase
           .from("marks")
-          .select("assignment_id")
-          .in("assignment_id", assignIds);
+          .select("teaching_assignment_id")
+          .in("teaching_assignment_id", assignIds);
 
-        const assignmentsWithMarks = new Set((marks || []).map((m: any) => m.assignment_id));
+        const assignmentsWithMarks = new Set((marks || []).map((m: any) => m.teaching_assignment_id));
         (assignments || []).forEach((a: any) => {
           if (assignmentsWithMarks.has(a.id)) {
             lockedMappingIds.add(a.grade_subject_id);
@@ -672,7 +674,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
       const sectionIds = sections.map((s: any) => s.id);
       
       const { data: assignments } = await supabase
-        .from("assignments")
+        .from("teaching_assignments")
         .select("id")
         .in("section_id", sectionIds)
         .limit(1);
@@ -733,18 +735,32 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
 
     // 2. Check if marks exist (Data Entry Lock)
     if (!options?.skipMarksCheck) {
-      const { data: marksExist, error: marksError } = await supabase
-        .from("marks")
-        .select("id", { count: 'exact', head: true })
-        .eq("assignment_id", gsRecord.id);
+      const { data: relatedAssignments, error: relatedAssignmentsError } =
+        await supabase
+          .from("teaching_assignments")
+          .select("id")
+          .eq("grade_subject_id", gsRecord.id);
+
+      if (relatedAssignmentsError) {
+        throw new Error(`Failed to check assignments: ${relatedAssignmentsError.message}`);
+      }
+
+      const relatedAssignmentIds = (relatedAssignments || []).map((assignment: any) => assignment.id);
+
+      const { count: marksCount, error: marksError } = relatedAssignmentIds.length > 0
+        ? await supabase
+            .from("marks")
+            .select("id", { count: 'exact', head: true })
+            .in("teaching_assignment_id", relatedAssignmentIds)
+        : { count: 0, error: null };
 
       if (marksError) {
         throw new Error(`Failed to check marks: ${marksError.message}`);
       }
 
-      if ((marksExist as any)?.count > 0) {
+      if ((marksCount ?? 0) > 0) {
         throw new Error(
-          `SCHEMA_LOCKED: This subject already has ${(marksExist as any).count} mark(s) entered. ` +
+          `SCHEMA_LOCKED: This subject already has ${marksCount} mark(s) entered. ` +
           `Changing the schema would invalidate existing data. ` +
           `To proceed, delete all marks for this subject first.`
         );
@@ -753,7 +769,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
 
     // 3. Check term status (only upcoming/active allowed)
     const { data: assignments, error: assignError } = await supabase
-      .from("assignments")
+      .from("teaching_assignments")
       .select("*, terms(status)")
       .eq("grade_subject_id", gsRecord.id)
       .order("created_at", { ascending: false });

@@ -11,34 +11,21 @@ import {
   deleteAssessmentSchemeAction,
 } from '@/modules/academic/actions/assessment.actions';
 import type { AssessmentSchemeWithStats } from '@/modules/academic/types/academic.types';
-import { Button } from '@/shared/components/ui/button';
-import { Input } from '@/shared/components/ui/input';
-import { Dialog } from '@/shared/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import {
   ClipboardList,
   CheckCircle,
-  AlertCircle,
   Loader2,
   Plus,
-  ChevronRight,
-  LayoutGrid,
   RefreshCw,
   Trash2,
   AlertTriangle,
-  Edit,
-  ShieldCheck,
-  Activity,
   Files,
   Search,
-  ChevronLeft,
-  GraduationCap,
   Database,
-  ShieldAlert,
   Power,
   Zap,
   X,
-  ArrowRight,
   BarChart3,
   PieChart,
   TrendingUp,
@@ -46,7 +33,7 @@ import {
 
 // ─── ENTERPRISE COMPONENTS ──────────────────────────────────────────────────
 
-function StatusBadge({ isActive }: { isActive: boolean }) {
+function StatusBadge({ isActive }: { isActive: boolean | null }) {
   return (
     <span className={cn(
       "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider",
@@ -169,7 +156,7 @@ export default function AssessmentSchemesPage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="h-9 w-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm">
-                <ClipboardList className="h-4.5 w-4.5 text-white" />
+                <ClipboardList className="h-4 w-4 text-white" />
               </div>
               <div>
                 <h1 className="text-lg font-bold text-slate-900 tracking-tight">Assessment Schemes</h1>

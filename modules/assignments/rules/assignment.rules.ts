@@ -64,9 +64,21 @@ export const AssignmentRules = {
     }
   },
 
-  warnHighWorkload(subjectCount: number): void {
-    if (subjectCount > 6) {
-      console.warn(`[Workload Warning] Teacher is assigned ${subjectCount} subjects this term.`);
-    }
-  },
+ 
+  ensureSameAcademicYear(
+  sectionYearId: string,
+  termYearId: string,
+  gradeSubjectYearId: string
+): void {
+  const allMatch =
+    sectionYearId === termYearId &&
+    termYearId === gradeSubjectYearId;
+
+  if (!allMatch) {
+    throw createError.businessRule(
+      'Section, term, and curriculum mapping must belong to the same academic year.'
+    );
+  }
+},
 };
+

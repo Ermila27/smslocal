@@ -43,16 +43,6 @@ export const ROUTE_CONFIG: Record<string, {
     description: 'Create and manage academic cycles',
     icon: 'Calendar',
   },
-  '/admin/academic/setup/terms': {
-    breadcrumb: [
-      { label: 'Admin', href: '/admin' },
-      { label: 'Academic', href: '/admin/academic' },
-      { label: 'Terms' },
-    ],
-    title: 'Academic Terms',
-    description: 'Define semesters, trimesters, or quarters',
-    icon: 'Calendar',
-  },
   '/admin/academic/setup/subjects': {
     breadcrumb: [
       { label: 'Admin', href: '/admin' },
@@ -73,16 +63,6 @@ export const ROUTE_CONFIG: Record<string, {
     description: 'KG through Grade 12 structure',
     icon: 'Layers',
   },
-  '/admin/academic/structure/sections': {
-    breadcrumb: [
-      { label: 'Admin', href: '/admin' },
-      { label: 'Academic', href: '/admin/academic' },
-      { label: 'Sections' },
-    ],
-    title: 'Class Sections',
-    description: 'Grade sections (A, B, C, etc.)',
-    icon: 'Users',
-  },
   '/admin/academic/assessments/schemes': {
     breadcrumb: [
       { label: 'Admin', href: '/admin' },
@@ -92,16 +72,6 @@ export const ROUTE_CONFIG: Record<string, {
     title: 'Assessment Schemes',
     description: 'Grading policies and weight distributions',
     icon: 'FileText',
-  },
-  '/admin/academic/curriculum/grade-subjects': {
-    breadcrumb: [
-      { label: 'Admin', href: '/admin' },
-      { label: 'Academic', href: '/admin/academic' },
-      { label: 'Curriculum' },
-    ],
-    title: 'Curriculum Mapping',
-    description: 'Link grades to subjects with schemes',
-    icon: 'TrendingUp',
   },
   '/admin/students/new': {
     breadcrumb: [

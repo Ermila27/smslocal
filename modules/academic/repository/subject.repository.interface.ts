@@ -8,10 +8,9 @@ import type {
   LinkGradeSubjectDto,
   GradeWithSubjects,
   SubjectWithGrades,
+  GradeCurriculumDetail,
+  StreamType,
 } from '../types/subject.types';
-import type {
-  GradeSubjectWithDetails,
-} from '../types/academic.types';
 
 export interface ISubjectRepository {
   // ====================== Subject CRUD ======================
@@ -36,6 +35,7 @@ export interface ISubjectRepository {
   getAvailableSubjectsForGrade(gradeId: string, yearId: string): Promise<Subject[]>;
   getSubjectWithGrades(subjectId: string): Promise<SubjectWithGrades | null>;
   getSubjectsWithStats(): Promise<SubjectWithStats[]>;
+  getDefaultScheme(): Promise<{ id: string; name: string } | null>;
   
   // ====================== Batch Operations ======================
   batchLinkSubjects(gradeId: string, subjectIds: string[], schemeId: string, yearId: string): Promise<{ created: number; skipped: number }>;

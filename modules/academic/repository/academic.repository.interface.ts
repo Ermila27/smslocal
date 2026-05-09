@@ -63,6 +63,7 @@ export interface IAcademicRepository {
     id: string;
     grade_id: string;
     subject_id: string;
+    academic_year_id: string;
     is_active: boolean;
     subject_name?: string;
     grade_name?: string;

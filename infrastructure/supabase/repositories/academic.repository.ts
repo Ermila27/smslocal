@@ -415,6 +415,7 @@ export class AcademicRepository implements IAcademicRepository {
     id: string;
     grade_id: string;
     subject_id: string;
+    academic_year_id: string;
     is_active: boolean;
     subject_name?: string;
     grade_name?: string;
@@ -427,6 +428,7 @@ export class AcademicRepository implements IAcademicRepository {
         id,
         grade_id,
         subject_id,
+        academic_year_id,
         is_active,
         subjects!inner (name),
         grades!inner (level_name)
@@ -440,6 +442,7 @@ export class AcademicRepository implements IAcademicRepository {
       id: data.id,
       grade_id: data.grade_id,
       subject_id: data.subject_id,
+      academic_year_id: data.academic_year_id,
       is_active: data.is_active ?? false,
       subject_name: data.subjects?.name,
       grade_name: data.grades?.level_name,

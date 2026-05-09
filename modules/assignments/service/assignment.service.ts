@@ -1,137 +1,336 @@
 // modules/assignments/service/assignment.service.ts
-import { AssignmentRules } from '../rules/assignment.rules';
-import { assignmentValidation } from '../validation/assignment.schema';
-import type { AssignmentRow, AssignmentWithDetails } from '../types/assignment.types';
-import type { IAssignmentRepository, AssignmentWithJoins } from '../repository/assignment.repository.interface';
-import type { IAcademicRepository } from '@/modules/academic/repository/academic.repository.interface';
-import type { IStaffRepository } from '@/modules/staff/repository/staff.repository.interface';
+
 import { createError } from '@/core/errors';
 
-export class AssignmentService {
+import { AssignmentRules } from '../rules/assignment.rules';
+
+import { assignmentValidation } from '../validation/assignment.schema';
+
+import type {
+  CreateTeachingAssignmentDto,
+  TeachingAssignmentDetails,
+  TeachingAssignmentRow,
+  SectionTeachingOverview,
+} from '../types';
+
+
+import type { ITeachingAssignmentRepository } from '../repository/assignment.repository.interface';
+
+import type { IAcademicRepository } from '@/modules/academic/repository/academic.repository.interface';
+
+import type { IStaffRepository } from '@/modules/staff/repository/staff.repository.interface';
+
+export class TeachingAssignmentService {
   constructor(
-    private readonly repository: IAssignmentRepository,
+    private readonly repository: ITeachingAssignmentRepository,
+
     private readonly academicRepository: IAcademicRepository,
+
     private readonly staffRepository: IStaffRepository
   ) {}
 
-  async createAssignment(data: {
-    staff_id: string | null;
-    grade_subject_id: string;
-    section_id: string;
-    term_id: string;
-  }): Promise<AssignmentRow> {
-    const validated = assignmentValidation.createAssignment.parse(data);
+  /* -------------------------------------------------------------------------- */
+  /*                              ASSIGN TEACHER                                */
+  /* -------------------------------------------------------------------------- */
 
-    const term = await this.academicRepository.getTermById(validated.term_id);
-    AssignmentRules.ensureTermIsOpen(term);
+  async assignTeacher(
+    payload: CreateTeachingAssignmentDto
+  ): Promise<TeachingAssignmentRow> {
+    const validated =
+      assignmentValidation.createAssignment.parse(payload);
+
+    /* ---------------------------------------------------------------------- */
+    /*                                TERM                                    */
+    /* ---------------------------------------------------------------------- */
+
+    const term = await this.academicRepository.getTermById(
+      validated.term_id
+    );
+
+    if (!term) {
+      throw createError.notFound('Term not found.');
+    }
+
+    AssignmentRules.ensureTermIsOpen({
+      status: term.status,
+      is_locked: term.is_locked,
+    });
+
+    /* ---------------------------------------------------------------------- */
+    /*                               SECTION                                  */
+    /* ---------------------------------------------------------------------- */
+
+    const section = await this.academicRepository.getSectionById(
+      validated.section_id
+    );
+
+    if (!section) {
+      throw createError.notFound('Section not found.');
+    }
+
+    AssignmentRules.ensureSectionIsActive(
+      section.is_active
+    );
+
+    /* ---------------------------------------------------------------------- */
+    /*                           GRADE SUBJECT                                */
+    /* ---------------------------------------------------------------------- */
+
+    const gradeSubject =
+      await this.academicRepository.getGradeSubjectById(
+        validated.grade_subject_id
+      );
+
+    if (!gradeSubject) {
+      throw createError.notFound(
+        'Grade subject mapping not found.'
+      );
+    }
+
+    AssignmentRules.ensureGradeSubjectIsActive(
+      gradeSubject.is_active
+    );
+
+    AssignmentRules.ensureSectionBelongsToGrade(
+      section.grade_id,
+      gradeSubject.grade_id
+    );
+
+    /* ---------------------------------------------------------------------- */
+    /*                        ACADEMIC YEAR INTEGRITY                         */
+    /* ---------------------------------------------------------------------- */
+
+    AssignmentRules.ensureSameAcademicYear(
+      section.academic_year_id,
+      term.academic_year_id,
+      gradeSubject.academic_year_id
+    );
+
+    /* ---------------------------------------------------------------------- */
+    /*                                STAFF                                   */
+    /* ---------------------------------------------------------------------- */
+
+    const staff = await this.staffRepository.findById(
+      validated.staff_id
+    );
+
+    if (!staff) {
+      throw createError.notFound(
+        'Teacher not found.'
+      );
+    }
+
+    AssignmentRules.ensureStaffIsActive(
+      staff.is_active
+    );
+
+    AssignmentRules.ensureStaffIsTeacher(
+      staff.role
+    );
+
+    /* ---------------------------------------------------------------------- */
+    /*                          DUPLICATE CHECK                               */
+    /* ---------------------------------------------------------------------- */
 
     const exists = await this.repository.exists({
       grade_subject_id: validated.grade_subject_id,
       section_id: validated.section_id,
       term_id: validated.term_id,
     });
+
     AssignmentRules.preventDuplicateAssignment(exists);
 
-    const section = await this.academicRepository.getSectionById(validated.section_id);
-    if (!section) {
-      throw createError.notFound('Section not found.');
-    }
-    AssignmentRules.ensureSectionIsActive(section.is_active);
+    /* ---------------------------------------------------------------------- */
+    /*                               CREATE                                   */
+    /* ---------------------------------------------------------------------- */
 
-    const gradeSubject = await this.academicRepository.getGradeSubjectById(validated.grade_subject_id);
-    if (!gradeSubject) {
-      throw createError.notFound('Subject-grade combination not found.');
-    }
-    AssignmentRules.ensureGradeSubjectIsActive(gradeSubject.is_active);
-    AssignmentRules.ensureSectionBelongsToGrade(section.grade_id, gradeSubject.grade_id);
-
-    if (validated.staff_id) {
-      const staff = await this.staffRepository.findById(validated.staff_id);
-      if (!staff) {
-        throw createError.notFound('Staff member not found.');
-      }
-      AssignmentRules.ensureStaffIsActive(staff.is_active);
-      AssignmentRules.ensureStaffIsTeacher(staff.role);
-    }
-
-    const assignment = await this.repository.create({
-      staff_id: validated.staff_id ?? null,
+    return this.repository.create({
       grade_subject_id: validated.grade_subject_id,
       section_id: validated.section_id,
       term_id: validated.term_id,
+      staff_id: validated.staff_id,
+      created_by: validated.created_by,
     });
-
-    return assignment;
   }
 
-  async deactivateAssignment(assignmentId: string): Promise<void> {
-    const marksCount = await this.repository.getMarksCount(assignmentId);
-    AssignmentRules.preventDeactivateIfHasMarks(marksCount > 0);
+  /* -------------------------------------------------------------------------- */
+  /*                             REASSIGN TEACHER                               */
+  /* -------------------------------------------------------------------------- */
 
-    await this.repository.updateStatus(assignmentId, false);
-  }
+  async reassignTeacher(
+    assignmentId: string,
+    newStaffId: string
+  ): Promise<TeachingAssignmentRow> {
+    const assignment =
+      await this.repository.findById(assignmentId);
 
-  async activateAssignment(assignmentId: string): Promise<void> {
-    await this.repository.updateStatus(assignmentId, true);
-  }
-
-  async getAssignmentsBySectionAndTerm(sectionId: string, termId: string): Promise<AssignmentWithDetails[]> {
-    const assignments = await this.repository.getBySectionAndTerm(sectionId, termId);
-
-    const enrichedAssignments = await Promise.all(
-      assignments.map(async (assignment) => {
-        const [staff, gradeSubject] = await Promise.all([
-          assignment.staff_id ? this.staffRepository.findById(assignment.staff_id) : null,
-          this.academicRepository.getGradeSubjectById(assignment.grade_subject_id),
-        ]);
-
-        return {
-          ...assignment,
-          staff_name: staff ? `${staff.first_name} ${staff.middle_name || ''}` : undefined,
-          subject_name: gradeSubject?.subject_name,
-          grade_name: gradeSubject?.grade_name,
-          section_name: undefined,
-          term_name: undefined,
-          marks_count: undefined,
-        };
-      })
-    );
-
-    return enrichedAssignments;
-  }
-
-  async getAssignmentsByTeacherAndTerm(staffId: string, termId: string): Promise<AssignmentRow[]> {
-    return this.repository.getByTeacherAndTerm(staffId, termId);
-  }
-
-  async getAssignmentsBySectionsAndTerm(sectionIds: string[], termId: string): Promise<AssignmentWithJoins[]> {
-    if (sectionIds.length === 0) {
-      return [];
-    }
-
-    return this.repository.getBySectionsAndTermWithJoins(sectionIds, termId);
-  }
-
-  async reassignTeacher(assignmentId: string, newStaffId: string): Promise<AssignmentRow> {
-    const assignment = await this.repository.findById(assignmentId);
     if (!assignment) {
-      throw createError.notFound('Assignment not found.');
-    }
-
-    const marksCount = await this.repository.getMarksCount(assignmentId);
-    if (marksCount > 0) {
-      throw createError.businessRule(
-        'Cannot reassign teacher because marks have been recorded. Remove marks first.'
+      throw createError.notFound(
+        'Teaching assignment not found.'
       );
     }
 
-    const staff = await this.staffRepository.findById(newStaffId);
-    if (!staff) {
-      throw createError.notFound('Staff member not found.');
-    }
-    AssignmentRules.ensureStaffIsActive(staff.is_active);
-    AssignmentRules.ensureStaffIsTeacher(staff.role);
+    const staff =
+      await this.staffRepository.findById(newStaffId);
 
-    return this.repository.update(assignmentId, { staff_id: newStaffId });
+    if (!staff) {
+      throw createError.notFound(
+        'Teacher not found.'
+      );
+    }
+
+    AssignmentRules.ensureStaffIsActive(
+      staff.is_active
+    );
+
+    AssignmentRules.ensureStaffIsTeacher(
+      staff.role
+    );
+
+    return this.repository.updateTeacher(
+      assignmentId,
+      newStaffId
+    );
   }
+
+  /* -------------------------------------------------------------------------- */
+  /*                         SECTION ASSIGNMENTS                                */
+  /* -------------------------------------------------------------------------- */
+
+  async getSectionAssignments(
+    sectionId: string,
+    termId: string
+  ): Promise<TeachingAssignmentDetails[]> {
+    return this.repository.getAssignmentsBySection(
+      sectionId,
+      termId
+    );
+  }
+
+
+
+  /* -------------------------------------------------------------------------- */
+/*                         TEACHER ASSIGNMENTS                                */
+/* -------------------------------------------------------------------------- */
+
+async getTeacherAssignments(
+  staffId: string,
+  termId: string
+): Promise<TeachingAssignmentDetails[]> {
+  return this.repository.getAssignmentsByTeacher(
+    staffId,
+    termId
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                      SECTION TEACHING OVERVIEW                             */
+/* -------------------------------------------------------------------------- */
+
+async getSectionTeachingOverview(
+  sectionId: string,
+  termId: string
+): Promise<SectionTeachingOverview> {
+  const section =
+    await this.academicRepository.getSectionById(sectionId);
+
+  if (!section) {
+    throw createError.notFound('Section not found.');
+  }
+
+  const term =
+    await this.academicRepository.getTermById(termId);
+
+  if (!term) {
+    throw createError.notFound('Term not found.');
+  }
+
+  const grade =
+    await this.academicRepository.getGradeById(section.grade_id);
+
+  if (!grade) {
+    throw createError.notFound('Grade not found.');
+  }
+
+  const rows =
+    await this.repository.getSectionTeachingRows(
+      sectionId,
+      termId
+    );
+
+  const assignedRows =
+    rows.filter((r) => r.status === 'assigned');
+
+  return {
+    section: {
+      id: section.id,
+      label: section.label,
+    },
+
+    grade: {
+      id: grade.id,
+      level_name: grade.level_name,
+    },
+
+    term: {
+      id: term.id,
+      name: `Term ${term.term_number}`,
+      status: term.status,
+    },
+
+    stats: {
+      total_subjects: rows.length,
+
+      assigned_subjects: assignedRows.length,
+
+      missing_subjects:
+        rows.length - assignedRows.length,
+
+      teachers_count: new Set(
+        assignedRows
+          .map((r) => r.teacher_id)
+          .filter(Boolean)
+      ).size,
+    },
+
+    assignments: rows,
+  };
+}
+
+async getSectionTeachingOverviewForCurrentTerm(
+  sectionId: string
+): Promise<SectionTeachingOverview> {
+  const section =
+    await this.academicRepository.getSectionById(sectionId);
+
+  if (!section) {
+    throw createError.notFound('Section not found.');
+  }
+
+  const terms =
+    await this.academicRepository.getTermsByAcademicYear(
+      section.academic_year_id
+    );
+
+  const assignableTerm = terms.find(
+    (term) =>
+      term.status === 'active' &&
+      term.is_locked !== true
+  ) ?? terms.find(
+    (term) =>
+      term.status === 'upcoming' &&
+      term.is_locked !== true
+  );
+
+  if (!assignableTerm) {
+    throw createError.businessRule(
+      'Please create an unlocked upcoming or active term first.'
+    );
+  }
+
+  return this.getSectionTeachingOverview(
+    sectionId,
+    assignableTerm.id
+  );
+}
 }

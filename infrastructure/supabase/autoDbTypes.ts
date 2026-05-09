@@ -20,7 +20,7 @@ export type Database = {
           id: string
           is_current: boolean | null
           label: string
-          status: string | null
+          status: string
           updated_at: string | null
         }
         Insert: {
@@ -28,7 +28,7 @@ export type Database = {
           id?: string
           is_current?: boolean | null
           label: string
-          status?: string | null
+          status?: string
           updated_at?: string | null
         }
         Update: {
@@ -36,7 +36,7 @@ export type Database = {
           id?: string
           is_current?: boolean | null
           label?: string
-          status?: string | null
+          status?: string
           updated_at?: string | null
         }
         Relationships: []
@@ -102,68 +102,6 @@ export type Database = {
           updated_at?: string | null
         }
         Relationships: []
-      }
-      assignments: {
-        Row: {
-          created_at: string | null
-          created_by: string | null
-          grade_subject_id: string
-          id: string
-          section_id: string
-          staff_id: string | null
-          term_id: string
-          updated_at: string | null
-        }
-        Insert: {
-          created_at?: string | null
-          created_by?: string | null
-          grade_subject_id: string
-          id?: string
-          section_id: string
-          staff_id?: string | null
-          term_id: string
-          updated_at?: string | null
-        }
-        Update: {
-          created_at?: string | null
-          created_by?: string | null
-          grade_subject_id?: string
-          id?: string
-          section_id?: string
-          staff_id?: string | null
-          term_id?: string
-          updated_at?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "assignments_grade_subject_id_fkey"
-            columns: ["grade_subject_id"]
-            isOneToOne: false
-            referencedRelation: "grade_subject_schemes"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "assignments_section_id_fkey"
-            columns: ["section_id"]
-            isOneToOne: false
-            referencedRelation: "section_status_summary"
-            referencedColumns: ["section_id"]
-          },
-          {
-            foreignKeyName: "assignments_section_id_fkey"
-            columns: ["section_id"]
-            isOneToOne: false
-            referencedRelation: "sections"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "assignments_term_id_fkey"
-            columns: ["term_id"]
-            isOneToOne: false
-            referencedRelation: "terms"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       enrollments: {
         Row: {
@@ -340,61 +278,46 @@ export type Database = {
         Row: {
           id_type: string
           seq: number | null
-          year_id: string
+          year: number
         }
         Insert: {
           id_type: string
           seq?: number | null
-          year_id: string
+          year: number
         }
         Update: {
           id_type?: string
           seq?: number | null
-          year_id?: string
+          year?: number
         }
-        Relationships: [
-          {
-            foreignKeyName: "id_counters_year_id_fkey"
-            columns: ["year_id"]
-            isOneToOne: false
-            referencedRelation: "academic_years"
-            referencedColumns: ["id"]
-          },
-        ]
+        Relationships: []
       }
       marks: {
         Row: {
-          assignment_id: string
           component_id: string
           created_at: string | null
           enrollment_id: string
           id: string
           raw_score: number | null
+          teaching_assignment_id: string
         }
         Insert: {
-          assignment_id: string
           component_id: string
           created_at?: string | null
           enrollment_id: string
           id?: string
           raw_score?: number | null
+          teaching_assignment_id: string
         }
         Update: {
-          assignment_id?: string
           component_id?: string
           created_at?: string | null
           enrollment_id?: string
           id?: string
           raw_score?: number | null
+          teaching_assignment_id?: string
         }
         Relationships: [
-          {
-            foreignKeyName: "marks_assignment_id_fkey"
-            columns: ["assignment_id"]
-            isOneToOne: false
-            referencedRelation: "assignments"
-            referencedColumns: ["id"]
-          },
           {
             foreignKeyName: "marks_component_id_fkey"
             columns: ["component_id"]
@@ -407,6 +330,13 @@ export type Database = {
             columns: ["enrollment_id"]
             isOneToOne: false
             referencedRelation: "enrollments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marks_teaching_assignment_id_fkey"
+            columns: ["teaching_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "teaching_assignments"
             referencedColumns: ["id"]
           },
         ]
@@ -464,7 +394,10 @@ export type Database = {
           created_at: string | null
           deleted_at: string | null
           department: string | null
+          email: string | null
           first_name: string
+          gender: string | null
+          hire_date: string | null
           id: string
           is_active: boolean | null
           last_name: string
@@ -472,6 +405,7 @@ export type Database = {
           must_change_password: boolean | null
           national_id: string | null
           phone: string | null
+          photo_url: string | null
           role: string
           staff_id_string: string
           updated_at: string | null
@@ -482,7 +416,10 @@ export type Database = {
           created_at?: string | null
           deleted_at?: string | null
           department?: string | null
+          email?: string | null
           first_name: string
+          gender?: string | null
+          hire_date?: string | null
           id?: string
           is_active?: boolean | null
           last_name: string
@@ -490,6 +427,7 @@ export type Database = {
           must_change_password?: boolean | null
           national_id?: string | null
           phone?: string | null
+          photo_url?: string | null
           role: string
           staff_id_string: string
           updated_at?: string | null
@@ -500,7 +438,10 @@ export type Database = {
           created_at?: string | null
           deleted_at?: string | null
           department?: string | null
+          email?: string | null
           first_name?: string
+          gender?: string | null
+          hire_date?: string | null
           id?: string
           is_active?: boolean | null
           last_name?: string
@@ -508,6 +449,7 @@ export type Database = {
           must_change_password?: boolean | null
           national_id?: string | null
           phone?: string | null
+          photo_url?: string | null
           role?: string
           staff_id_string?: string
           updated_at?: string | null
@@ -642,6 +584,68 @@ export type Database = {
         }
         Relationships: []
       }
+      teaching_assignments: {
+        Row: {
+          created_at: string | null
+          created_by: string | null
+          grade_subject_id: string
+          id: string
+          section_id: string
+          staff_id: string
+          term_id: string
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          created_by?: string | null
+          grade_subject_id: string
+          id?: string
+          section_id: string
+          staff_id: string
+          term_id: string
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          created_by?: string | null
+          grade_subject_id?: string
+          id?: string
+          section_id?: string
+          staff_id?: string
+          term_id?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "teaching_assignments_grade_subject_id_fkey"
+            columns: ["grade_subject_id"]
+            isOneToOne: false
+            referencedRelation: "grade_subject_schemes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teaching_assignments_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "section_status_summary"
+            referencedColumns: ["section_id"]
+          },
+          {
+            foreignKeyName: "teaching_assignments_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "teaching_assignments_term_id_fkey"
+            columns: ["term_id"]
+            isOneToOne: false
+            referencedRelation: "terms"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       terms: {
         Row: {
           academic_year_id: string
@@ -726,8 +730,8 @@ export type Database = {
           updated_at: string
         }[]
       }
-      generate_staff_id: { Args: { p_year_id: string }; Returns: string }
-      generate_student_id: { Args: { p_year_id: string }; Returns: string }
+      generate_staff_id: { Args: never; Returns: string }
+      generate_student_id: { Args: never; Returns: string }
       seed_grade_level: {
         Args: { p_dry_run?: boolean; p_level: string }
         Returns: Json

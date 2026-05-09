@@ -19,10 +19,10 @@ const ROUTE_DEFINITIONS: Array<{ path: string; resource: Resource }> = [
 
   // YEAR-BOUND (year required)
   { path: '/admin/academic/setup/years', resource: 'terms' },
-  // Mappings is embedded inside grade detail: Grades → [Grade] → Subjects
-  // Tile links to the grades list; user selects a grade to manage its curriculum
-  { path: '/admin/academic/structure/grades', resource: 'mappings' },
   { path: '/admin/students/new', resource: 'registration' },
+  { path: '/admin/gradebook', resource: 'gradebook' },
+  { path: '/admin/attendance', resource: 'attendance' },
+  { path: '/admin/staff', resource: 'staff' },
 ]; 
 
 // Derive requiresYear from MODULE_RULES (single source of truth)

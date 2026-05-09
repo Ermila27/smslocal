@@ -14,21 +14,13 @@ import type {
   GradeWithStats,
   Section,
   SectionWithStats,
-  Subject,
-  SubjectWithStats,
-  SubjectForGrade,
-  GradeSubjectAssignment,
-  GradeSubjectWithDetails,
   CreateAcademicYearDto,
   CreateTermDto,
   CreateGradeDto,
   UpdateGradeDto,
   ToggleGradeStatusDto,
   CreateSectionDto,
-  AssignSubjectsToGradeDto,
-  UpdateGradeSubjectDto,
 } from '../types/academic.types';
-import type { CreateSubjectDto, UpdateSubjectDto } from '../types/subject.types';
 
 export class AcademicService {
   constructor(private readonly repository: IAcademicRepository) {}
@@ -61,8 +53,12 @@ export class AcademicService {
 
   async createAcademicYear(dto: CreateAcademicYearDto): Promise<AcademicYear> {
     academicValidation.createAcademicYear.parse(dto);
-    // The DB unique constraint on `label` handles duplicates (throws on 23505).
-    // No need for a pre-flight check — avoids an extra query + potential RLS failure.
+
+    const existingYears = await this.repository.getAllAcademicYears();
+    if (existingYears.some(y => y.label === dto.label)) {
+      throw new Error(`Academic year ${dto.label} already exists`);
+    }
+
     return this.repository.createAcademicYear(dto);
   }
 

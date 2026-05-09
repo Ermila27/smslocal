@@ -14,14 +14,10 @@ import {
 } from '@/modules/academic/actions';
 import type { AcademicYear, Term, AcademicYearStatus } from '@/modules/academic/types/academic.types';
 import { queryKeys } from '@/lib/query-keys';
-import { Button } from '@/shared/components/ui/button';
-import { Dialog } from '@/shared/components/ui/dialog';
-import { Input } from '@/shared/components/ui/input';
 import {
   Calendar, Loader2, ArrowLeft, ArrowRight, LayoutGrid,
-  Clock, Play, FileText, Lock, ChevronRight, RotateCw,
-  AlertCircle, CheckCircle2, TrendingUp, Briefcase,
-  Users, BookOpen, Settings, Info, Shield,
+  Clock, Play, FileText, Lock, ChevronRight,
+  AlertCircle, CheckCircle2, Info,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
