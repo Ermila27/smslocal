@@ -19,8 +19,9 @@ export const StudentRules = {
    * Ensure guardians are valid and have exactly one primary guardian
    */
   ensureValidGuardians(guardians: Array<{
-    full_name: string;
-    relation: 'father' | 'mother' | 'guardian';
+    first_name: string;
+    last_name: string;
+    relation_type: 'father' | 'mother' | 'guardian';
     is_primary: boolean;
   }>): void {
     if (!guardians || guardians.length === 0) {

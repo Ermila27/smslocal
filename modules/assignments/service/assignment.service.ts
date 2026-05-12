@@ -312,25 +312,41 @@ async getSectionTeachingOverviewForCurrentTerm(
       section.academic_year_id
     );
 
-  const assignableTerm = terms.find(
+  if (terms.length === 0) {
+    throw createError.businessRule(
+      'No terms exist for this academic year. Create a term before assigning teachers.'
+    );
+  }
+
+  const unlockedActive = terms.find(
     (term) =>
       term.status === 'active' &&
       term.is_locked !== true
-  ) ?? terms.find(
+  );
+
+  const unlockedUpcoming = terms.find(
     (term) =>
       term.status === 'upcoming' &&
       term.is_locked !== true
   );
 
-  if (!assignableTerm) {
-    throw createError.businessRule(
-      'Please create an unlocked upcoming or active term first.'
-    );
-  }
+  const bestTerm =
+    unlockedActive ?? unlockedUpcoming ?? terms[0];
 
-  return this.getSectionTeachingOverview(
+  const assignable =
+    bestTerm === unlockedActive || bestTerm === unlockedUpcoming;
+
+  const overview = await this.getSectionTeachingOverview(
     sectionId,
-    assignableTerm.id
+    bestTerm.id
   );
+
+  return {
+    ...overview,
+    term: {
+      ...overview.term,
+      assignable,
+    },
+  };
 }
 }

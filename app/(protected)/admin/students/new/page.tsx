@@ -74,12 +74,13 @@ export default function NewStudentPage() {
   });
 
   const [guardians, setGuardians] = useState<Array<{
-    full_name: string;
+    first_name: string;
+    last_name: string;
     phone: string;
-    relation: 'father' | 'mother' | 'guardian';
+    relation_type: 'father' | 'mother' | 'guardian';
     is_primary: boolean;
   }>>([
-    { full_name: '', phone: '', relation: 'father', is_primary: true },
+    { first_name: '', last_name: '', phone: '', relation_type: 'father', is_primary: true },
   ]);
 
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -100,7 +101,7 @@ export default function NewStudentPage() {
   const addGuardian = () => {
     setGuardians([
       ...guardians,
-      { full_name: '', phone: '', relation: 'guardian', is_primary: false },
+      { first_name: '', last_name: '', phone: '', relation_type: 'guardian', is_primary: false },
     ]);
   };
 
@@ -134,7 +135,7 @@ export default function NewStudentPage() {
   const canSubmit = useMemo(() => {
     if (!formData.first_name.trim() || !formData.father_name.trim()) return false;
     if (!formData.gender) return false;
-    const validGuardian = guardians.some(g => g.full_name.trim());
+    const validGuardian = guardians.some(g => g.first_name.trim() && g.last_name.trim());
     if (!validGuardian) return false;
     const hasPrimary = guardians.some(g => g.is_primary);
     if (!hasPrimary) return false;
@@ -391,15 +392,26 @@ export default function NewStudentPage() {
                       </div>
                     </div>
                     
-                    <div className="p-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div className="p-4 grid grid-cols-1 md:grid-cols-4 gap-4">
                       <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">
-                          Full Name <span className="text-red-500">*</span>
+                          First Name <span className="text-red-500">*</span>
                         </label>
                         <Input
-                          value={guardian.full_name}
-                          onChange={(e) => updateGuardian(index, 'full_name', e.target.value)}
-                          placeholder="Full name"
+                          value={guardian.first_name}
+                          onChange={(e) => updateGuardian(index, 'first_name', e.target.value)}
+                          placeholder="First name"
+                          className="h-9"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">
+                          Last Name <span className="text-red-500">*</span>
+                        </label>
+                        <Input
+                          value={guardian.last_name}
+                          onChange={(e) => updateGuardian(index, 'last_name', e.target.value)}
+                          placeholder="Last name"
                           className="h-9"
                         />
                       </div>
@@ -408,8 +420,8 @@ export default function NewStudentPage() {
                           Relation
                         </label>
                         <select
-                          value={guardian.relation}
-                          onChange={(e) => updateGuardian(index, 'relation', e.target.value)}
+                          value={guardian.relation_type}
+                          onChange={(e) => updateGuardian(index, 'relation_type', e.target.value)}
                           className="w-full h-9 px-3 border border-slate-200 rounded text-sm bg-white focus:outline-none focus:border-indigo-300 focus:ring-1 focus:ring-indigo-200"
                         >
                           <option value="father">Father</option>

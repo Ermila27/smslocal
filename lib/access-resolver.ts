@@ -1,12 +1,12 @@
-// modules/academic/utils/access-resolver.ts
-
-import type { Permission } from '@/modules/academic/config/academic.config';
-
 // ==================== TYPES ====================
 
 export type Action = 'read' | 'create' | 'update' | 'delete';
 
 export type AccessLevel = 'ALLOW' | 'WARN' | 'BLOCK';
+
+export type Permission = {
+  [K in Action]: AccessLevel | 'NONE';
+};
 
 // ==================== CORE RESOLVER ====================
 

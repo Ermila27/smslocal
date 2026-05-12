@@ -16,7 +16,7 @@ export class StudentRepository implements IStudentRepository {
   }
 
  async createStudent(data: {
-    student_id_string: string;
+    student_id: string;
     first_name: string;
     father_name: string;
     grand_father_name?: string | null;
@@ -27,7 +27,7 @@ export class StudentRepository implements IStudentRepository {
     is_active?: boolean;
   }): Promise<StudentRow> {
     const insertData: StudentInsert = {
-      student_id_string: data.student_id_string,
+      student_id: data.student_id,
       first_name: data.first_name,
       father_name: data.father_name,
       grand_father_name: data.grand_father_name ?? null,
@@ -56,16 +56,18 @@ export class StudentRepository implements IStudentRepository {
   }
 
   async createGuardian(data: {
-    full_name: string;
+    first_name: string;
+    last_name: string;
     phone?: string | null;
-    relation: 'father' | 'mother' | 'guardian';
+    relation_type: 'father' | 'mother' | 'guardian';
   }): Promise<GuardianRow> {
     const { data: guardian, error } = await supabaseAdmin
       .from('guardians')
       .insert({
-        full_name: data.full_name,
+        first_name: data.first_name,
+        last_name: data.last_name,
         phone: data.phone ?? null,
-        relation: data.relation,
+        relation_type: data.relation_type,
       })
       .select()
       .single();
@@ -144,7 +146,7 @@ export class StudentRepository implements IStudentRepository {
     const { data, error } = await supabaseAdmin
       .from('students')
       .select('*')
-      .eq('student_id_string', studentIdString)
+      .eq('student_id', studentIdString)
       .eq('is_active', true)
       .maybeSingle();
 

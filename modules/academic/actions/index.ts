@@ -1,38 +1,34 @@
-// Academic Actions Index
-// Organized by module. All server actions for the academic domain.
-
 export {
   // ─── Years ───
   getAllAcademicYearsAction,
   createAcademicYearAction,
   transitionAcademicYearStatusAction,
-  getAcademicSetupStatusAction,
-
-  // ─── Grades ───
-  getGradeAction,
-  getGradesWithStatsAction,
-  createGradeAction,
-  updateGradeAction,
-  toggleGradeStatusAction,
-  seedGradeLevelAction,
-  getSeedPreviewAction,
-
-  // ─── Sections ───
-  getSectionsByGradeAction,
-  getSectionAction,
-  createSectionAction,
-  bulkCreateSectionsAction,
 
   // ─── Terms ───
-  getTermsByAcademicYearAction,
-  getAllTermsAction,
   createTermAction,
   bulkCreateTermsAction,
-  updateTermStatusAction,
+  transitionTermStatusAction,
+  getTermsByAcademicYearAction,
+
+  // ─── Grades ───
+  createGradeAction,
+  updateGradeAction,
+  getAllGradesAction,
+  getGradeAction,
+
+  // ─── Sections ───
+  createSectionAction,
+  bulkCreateSectionsAction,
+  updateSectionAction,
+  getSectionsByGradeAction,
+  getSectionAction,
+
+  // ─── Special ───
+  seedGradeLevelAction,
+  getSeedPreviewAction,
 } from './academic.actions';
 
 export {
-  // ─── Subjects ───
   getAllSubjectsAction,
   getActiveSubjectsAction,
   getSubjectsWithStatsAction,
@@ -40,7 +36,6 @@ export {
   updateSubjectAction,
   toggleSubjectStatusAction,
 
-  // ─── Grade-Subject Mapping ───
   getGradeWithSubjectsAction,
   getGradeSubjectAssignmentsAction,
   getGradeCurriculumDetailsAction,
@@ -53,5 +48,4 @@ export {
 
 export * from './assessment.actions';
 
-export type { SeedLevel, AcademicSetupData } from './academic.actions';
- 
+export type { SeedLevel } from './academic.actions';

@@ -46,21 +46,17 @@ export const studentValidation = {
 
     address: optionalString,
 
-    // National ID - basic validation (not unique yet)
-    national_id: z
-      .string()
-      .trim()
-      .min(8, "National ID is too short")
-      .max(20, "National ID is too long")
-      .transform(emptyToUndefined)
-      .optional(),
-
     guardians: z.array(
       z.object({
-        full_name: z
+        first_name: z
           .string()
           .trim()
-          .min(3, "Guardian full name is required"),
+          .min(2, "Guardian first name is required"),
+
+        last_name: z
+          .string()
+          .trim()
+          .min(2, "Guardian last name is required"),
 
         phone: z
           .string()
@@ -70,7 +66,7 @@ export const studentValidation = {
           .transform(emptyToUndefined)
           .optional(),
 
-        relation: z.enum(['father', 'mother', 'guardian']),
+        relation_type: z.enum(['father', 'mother', 'guardian']),
 
         is_primary: z.boolean().default(false),
       })

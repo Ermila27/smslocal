@@ -5,7 +5,7 @@ export interface IStudentRepository {
   generateStudentId(): Promise<string>;
 
   createStudent(data: {
-    student_id_string: string;
+    student_id: string;
     first_name: string;
     father_name: string;
     grand_father_name?: string | null;
@@ -13,14 +13,14 @@ export interface IStudentRepository {
     gender: 'Male' | 'Female';
     phone?: string | null;
     address?: string | null;
-    national_id?: string | null;
     is_active?: boolean;
   }): Promise<StudentRow>;
 
   createGuardian(data: {
-    full_name: string;
+    first_name: string;
+    last_name: string;
     phone?: string | null;
-    relation: 'father' | 'mother' | 'guardian';
+    relation_type: 'father' | 'mother' | 'guardian';
   }): Promise<GuardianRow>;
 
   linkStudentToGuardians(links: Array<{

@@ -38,9 +38,10 @@ export interface CreateStudentDto {
   address?: string;
 
   guardians: Array<{
-    full_name: string;
+    first_name: string;
+    last_name: string;
     phone?: string;
-    relation: 'father' | 'mother' | 'guardian';
+    relation_type: 'father' | 'mother' | 'guardian';
     is_primary: boolean;
   }>;
 }

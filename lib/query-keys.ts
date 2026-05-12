@@ -15,18 +15,14 @@ export const queryKeys = {
   academic: {
     years: ['academic', 'years'] as const,
     terms: (yearId: string) => ['academic', 'terms', yearId] as const,
-    grades: (yearId?: string) =>
-      yearId ? ['academic', 'grades', yearId] as const : ['academic', 'grades'] as const,
-    grade: (id: string) => ['academic', 'grades', id] as const,
-    gradesWithSubjects: ['academic', 'gradesWithSubjects'] as const,
+    grades: {
+      list: (yearId?: string) =>
+        yearId ? ['academic', 'grades', 'list', yearId] as const : ['academic', 'grades', 'list'] as const,
+      detail: (id: string) => ['academic', 'grades', 'detail', id] as const,
+    },
     sections: (gradeId: string, yearId?: string) => 
       yearId ? ['academic', 'sections', gradeId, yearId] as const : ['academic', 'sections', gradeId] as const,
     subjects: ['academic', 'subjects'] as const,
-    gradeSubjects: (gradeId: string) => ['academic', 'gradeSubjects', gradeId] as const,
-    gradeSubjectDetails: (gradeId: string) => ['academic', 'gradeSubjectDetails', gradeId] as const,
-    gradeSubjectsByGrades: (gradeIds: string[]) => ['academic', 'gradeSubjectsByGrades', [...gradeIds].sort()] as const,
-    currentYear: ['academic', 'currentYear'] as const,
-    setup: (yearId?: string) =>
-      ['academic', 'setup', yearId ?? 'default'] as const,
   },
 } as const;
+

@@ -1,235 +1,270 @@
-// modules/academic/types/academic.types.ts
-import type { Database } from "@/infrastructure/supabase/database.types";
-import type { Phase } from '../config/academic.config';
+import type {
+  AcademicYear,
+  Term,
+  Grade,
+  Section,
+  Subject,
+  AssessmentScheme,
+  AssessmentComponent,
+  GradeSubjectScheme,
+} from '@/infrastructure/supabase/database.types';
 
-export type { Phase };
-export type AcademicYearStatus = Phase; // Only statuses handled by DB function transition_academic_year_status
+export type {
+  AcademicYear,
+  Term,
+  Grade,
+  Section,
+  Subject,
+  AssessmentScheme,
+  AssessmentComponent,
+  GradeSubjectScheme,
+};
 
-export const PHASES = ['PLANNING', 'REGISTRATION', 'ACTIVE', 'FINALIZED', 'ARCHIVED'] as const;
+// ======================================================
+// SHARED MODULE TYPES
+// ======================================================
 
-export type TermStatus = 'upcoming' | 'active' | 'grading' | 'closed';
+export const ACADEMIC_PHASES = [
+  'PLANNING',
+  'REGISTRATION',
+  'ACTIVE',
+  'FINALIZED',
+  'ARCHIVED',
+] as const;
 
-// ==================== Core Entities (from Supabase) ====================
-export type AcademicYearRow = Database["public"]["Tables"]["academic_years"]["Row"];
-export type TermRow = Database["public"]["Tables"]["terms"]["Row"];
-export type SectionRow = Database["public"]["Tables"]["sections"]["Row"];
-export type SubjectRow = Database["public"]["Tables"]["subjects"]["Row"];
+export type AcademicPhase =
+  (typeof ACADEMIC_PHASES)[number];
 
-// ==================== Clean Business Types ====================
+export const TERM_STATUSES = [
+  'upcoming',
+  'active',
+  'grading',
+  'closed',
+] as const;
 
-// Academic Year - matches cloud DB
-export interface AcademicYear {
-  id: string;
-  label: string; // e.g., "2026/2027"
-  status: AcademicYearStatus;
-  is_current: boolean; // kept for compatibility with existing DB
-  created_at?: string;
-  updated_at?: string;
+export type TermStatus =
+  (typeof TERM_STATUSES)[number];
+
+export const EDUCATION_LEVELS = {
+  kindergarten: { label: 'Kindergarten', order: 1 },
+  primary: { label: 'Primary School', order: 2 },
+  middle: { label: 'Middle School', order: 3 },
+  highschool: { label: 'High School', order: 4 },
+} as const;
+
+export type EducationLevel = keyof typeof EDUCATION_LEVELS;
+
+// ======================================================
+// ACADEMIC CONTEXT
+// Represents which academic year is being operated/viewed.
+// NOT a dashboard, NOT setup readiness, NOT a state engine.
+// ======================================================
+
+export interface AcademicContext {
+  selectedYear: AcademicYear | null;
+  currentYear: AcademicYear | null;
+  activeTerm: Term | null;
+  phase: AcademicPhase | null;
 }
+// ======================================================
+// GRADE VIEWS
+// ======================================================
 
-export interface Term extends Omit<TermRow, 'status'> {
-  status: TermStatus;
-}
-export interface Grade {
-  id: string;
-  level_name: string;
-  is_active: boolean | null;
-  created_at: string | null;
-  updated_at: string | null;
-  education_level?: string;
-  display_order?: number;
-}
-export type Section = SectionRow;
-export type Subject = SubjectRow;
-
-// ==================== Subject Category ====================
-export type SubjectCategory = 'languages' | 'sciences' | 'mathematics' | 'social_sciences' | 'arts' | 'technical' | 'other';
-
-export interface SubjectWithStats extends Subject {
-  grades_count: number;
-}
-
-// ==================== Grade Subject Assignment ====================
-// see it we change null to all later 
-export type StreamType = 'natural' | 'social' | null;
-
-export interface GradeSubjectAssignment {
-  id: string;
-  grade_id: string;
-  subject_id: string;
-  scheme_id: string;
-  is_optional: boolean | null;
-  is_active: boolean | null;
-  stream_type: string | null;
-  effective_from: string | null;
-  effective_until: string | null;
-  created_at: string | null;
-  updated_at: string | null;
-}
-
-export interface GradeSubjectWithDetails extends GradeSubjectAssignment {
-  subject_name: string;
-  subject_code: string | null;
-  subject_category: SubjectCategory;
-  grade_name: string;
-  scheme_name: string;
-}
-
-export interface SubjectForGrade {
-  subject: Subject;
-  is_assigned: boolean;
-  assignment?: GradeSubjectAssignment;
-}
-
-// ==================== Derived / View Models ====================
-export interface SectionWithStats extends Section {
-  current_students: number;
-  remaining_spots: number;
-  status: "Normal" | "Near Full" | "Over Capacity";
-}
-
-// ==================== Grade with Stats ====================
-export interface GradeWithStats {
-  id: string;
-  level_name: string;
-  is_active: boolean | null;
-  created_at: string | null;
-  updated_at: string | null;
-  education_level?: string;
-  display_order?: number;
+export interface GradeWithStats
+  extends Grade {
   sections_count: number;
+
   students_count: number;
-  is_configured: boolean;
-  subjects_count?: number;
+
+  subjects_count: number;
 }
 
-// ==================== DTOs ====================
+// ======================================================
+// SECTION VIEWS
+// ======================================================
 
-// New DTOs for Academic Year
-// User provides label like "2026/2027" - simple and clear
+export interface SectionWithStats
+  extends Section {
+  current_students: number;
+
+  remaining_spots: number;
+}
+
+
+
+// ======================================================
+// SCHEME VIEWS
+// ======================================================
+
+export interface AssessmentSchemeWithStats
+  extends AssessmentScheme {
+  components_count: number;
+
+  total_weight: number;
+
+  is_complete: boolean;
+}
+
+// ======================================================
+// DTOs — ACADEMIC YEARS
+// ======================================================
+
 export interface CreateAcademicYearDto {
   label: string;
 }
 
-export interface SetCurrentAcademicYearDto {
+export interface UpdateAcademicYearStatusDto {
   year_id: string;
+
+  status: AcademicPhase;
 }
 
-export interface TransitionAcademicYearStatusDto {
-  year_id: string;
-  new_status: AcademicYearStatus;
-}
+// ======================================================
+// DTOs — TERMS
+// ======================================================
 
 export interface CreateTermDto {
   academic_year_id: string;
-  term_number: 1 | 2 | 3 | 4;
-  status?: "upcoming" | "active" | "grading" | "closed";
+
+  term_number: number;
+
   start_date?: string | null;
+
   end_date?: string | null;
 }
 
-export interface UpdateTermStatusDto {
+export interface UpdateTermDto {
   term_id: string;
-  status: TermStatus;
+
+  status?: TermStatus;
+
+  start_date?: string | null;
+
+  end_date?: string | null;
+
+  is_locked?: boolean;
 }
+
+// ======================================================
+// DTOs — GRADES
+// ======================================================
 
 export interface CreateGradeDto {
   level_name: string;
+
   education_level?: string;
+
   display_order?: number;
 }
 
-export interface CreateGradesBatchDto {
-  level_names: string[];
-}
-
 export interface UpdateGradeDto {
-  grade_id: string;
-  level_name: string;
+  level_name?: string;
+
+  education_level?: string;
+
+  display_order?: number;
+
+  is_active?: boolean;
 }
 
-export interface ToggleGradeStatusDto {
-  grade_id: string;
-}
+// ======================================================
+// DTOs — SECTIONS
+// ======================================================
 
 export interface CreateSectionDto {
   academic_year_id: string;
+
   grade_id: string;
+
   label: string;
+
   max_capacity?: number;
 }
 
 export interface UpdateSectionDto {
-  section_id: string;
   label?: string;
+
   max_capacity?: number;
+
   is_active?: boolean;
 }
 
-// ==================== Grade Subject DTOs ====================
-export interface AssignSubjectsToGradeDto {
-  grade_id: string;
-  assignments: {
-    subject_id: string;
-    scheme_id: string;
-    is_optional?: boolean;
-    stream_type?: StreamType;
-  }[];
-}
+// ======================================================
+// DTOs — SUBJECTS
+// ======================================================
 
-export interface UpdateGradeSubjectDto {
-  assignment_id: string;
-  scheme_id?: string;
-  is_optional?: boolean;
-  stream_type?: StreamType;
-  is_active?: boolean;
-}
-
-// ==================== Assessment Scheme Types ====================
-export interface AssessmentScheme {
-  id: string;
+export interface CreateSubjectDto {
   name: string;
-  is_active: boolean | null;
-  created_at: string | null;
-  updated_at: string | null;
+
+  code?: string;
+
+  category?: string;
 }
 
-export interface AssessmentSchemeWithStats extends AssessmentScheme {
-  components_count: number;
-  total_weight: number;
-  is_complete: boolean;
+export interface UpdateSubjectDto {
+  name?: string;
+
+  code?: string;
+
+  category?: string;
 }
 
-export interface SchemeComponent {
-  id: string;
-  scheme_id: string;
-  label: string;
-  max_mark: number;
-  weight_percentage: number;
-  created_at: string | null;
-  updated_at: string | null;
-}
+// ======================================================
+// DTOs — ASSESSMENT SCHEMES
+// ======================================================
 
 export interface CreateAssessmentSchemeDto {
   name: string;
 }
 
 export interface UpdateAssessmentSchemeDto {
-  scheme_id: string;
   name?: string;
+
   is_active?: boolean;
 }
 
-export interface CreateSchemeComponentDto {
+// ======================================================
+// DTOs — ASSESSMENT COMPONENTS
+// ======================================================
+
+export interface CreateAssessmentComponentDto {
   scheme_id: string;
+
   label: string;
-  max_mark?: number;
+
+  max_mark: number;
+
   weight_percentage: number;
 }
 
-export interface UpdateSchemeComponentDto {
-  component_id: string;
+export interface UpdateAssessmentComponentDto {
   label?: string;
+
   max_mark?: number;
+
   weight_percentage?: number;
+}
+
+// ======================================================
+// DTOs — CURRICULUM MAPPING
+// ======================================================
+
+export interface AssignSubjectToGradeDto {
+  grade_id: string;
+
+  subject_id: string;
+
+  scheme_id: string;
+
+  academic_year_id: string;
+
+  is_optional?: boolean;
+}
+
+export interface UpdateGradeSubjectSchemeDto {
+  scheme_id?: string;
+
+  is_optional?: boolean;
+
+  is_active?: boolean;
 }

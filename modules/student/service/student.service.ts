@@ -25,7 +25,7 @@ export class StudentService {
 
       // 4. Create student record
       const student = await this.repository.createStudent({
-        student_id_string: studentIdString,
+        student_id: studentIdString,
         first_name: validated.first_name.trim(),
         father_name: validated.father_name.trim(),
         grand_father_name: validated.grand_father_name?.trim() || null,
@@ -39,9 +39,10 @@ export class StudentService {
       // 5. Create guardians and link them
       for (const guardianDto of validated.guardians) {
         const guardian = await this.repository.createGuardian({
-          full_name: guardianDto.full_name.trim(),
+          first_name: guardianDto.first_name.trim(),
+          last_name: guardianDto.last_name.trim(),
           phone: guardianDto.phone?.trim() || null,
-          relation: guardianDto.relation,
+          relation_type: guardianDto.relation_type,
         });
 
         await this.repository.linkStudentToGuardians([{
