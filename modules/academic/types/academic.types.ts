@@ -20,6 +20,9 @@ export type {
   GradeSubjectScheme,
 };
 
+/** @deprecated Use AssessmentComponent instead */
+export type SchemeComponent = AssessmentComponent;
+
 // ======================================================
 // SHARED MODULE TYPES
 // ======================================================
@@ -218,6 +221,8 @@ export interface CreateAssessmentSchemeDto {
 }
 
 export interface UpdateAssessmentSchemeDto {
+  scheme_id: string;
+
   name?: string;
 
   is_active?: boolean;
@@ -238,6 +243,8 @@ export interface CreateAssessmentComponentDto {
 }
 
 export interface UpdateAssessmentComponentDto {
+  component_id: string;
+
   label?: string;
 
   max_mark?: number;
@@ -268,3 +275,6 @@ export interface UpdateGradeSubjectSchemeDto {
 
   is_active?: boolean;
 }
+
+export type CreateSchemeComponentDto = CreateAssessmentComponentDto;
+export type UpdateSchemeComponentDto = UpdateAssessmentComponentDto;

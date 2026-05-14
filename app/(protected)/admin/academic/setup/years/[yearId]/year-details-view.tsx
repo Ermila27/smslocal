@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState, useTransition } from 'react';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -25,12 +25,12 @@ import { cn } from '@/lib/utils';
 type YearStatus = 'PLANNING' | 'REGISTRATION' | 'ACTIVE' | 'FINALIZED' | 'ARCHIVED';
 type TermStatus = 'upcoming' | 'active' | 'grading' | 'closed';
 
-const STATUS_META: Record<string, { label: string; color: string; bg: string; dot: string }> = {
-  PLANNING:     { label: 'Planning',     color: '#475569', bg: '#f1f5f9', dot: '#94a3b8' },
-  REGISTRATION: { label: 'Registration', color: '#2563eb', bg: '#eff6ff', dot: '#3b82f6' },
-  ACTIVE:       { label: 'Active',       color: '#166534', bg: '#f0fdf4', dot: '#22c55e' },
-  FINALIZED:    { label: 'Finalized',    color: '#92400e', bg: '#fffbeb', dot: '#f59e0b' },
-  ARCHIVED:     { label: 'Archived',     color: '#64748b', bg: '#f8fafc', dot: '#cbd5e1' },
+const STATUS_META: Record<string, { label: string; classes: string; dot: string }> = {
+  PLANNING:     { label: 'Planning',     classes: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
+  REGISTRATION: { label: 'Registration', classes: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
+  ACTIVE:       { label: 'Active',       classes: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
+  FINALIZED:    { label: 'Finalized',    classes: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' },
+  ARCHIVED:     { label: 'Archived',     classes: 'bg-slate-50 text-slate-500 border-slate-200', dot: 'bg-slate-300' },
 };
 
 const NEXT_STATUS: Record<string, YearStatus | null> = {
@@ -38,11 +38,11 @@ const NEXT_STATUS: Record<string, YearStatus | null> = {
   ACTIVE: 'FINALIZED', FINALIZED: 'ARCHIVED', ARCHIVED: null,
 };
 
-const TERM_STATUS_CONFIG: Record<string, { label: string; color: string; bg: string; icon: React.ReactNode }> = {
-  upcoming: { label: 'Upcoming', color: 'text-slate-600', bg: 'bg-slate-50', icon: <Clock className="h-3.5 w-3.5" /> },
-  active:   { label: 'Active',   color: 'text-emerald-600', bg: 'bg-emerald-50', icon: <Play className="h-3.5 w-3.5" /> },
-  grading:  { label: 'Grading',  color: 'text-amber-600', bg: 'bg-amber-50', icon: <FileText className="h-3.5 w-3.5" /> },
-  closed:   { label: 'Closed',   color: 'text-slate-500', bg: 'bg-slate-100', icon: <Lock className="h-3.5 w-3.5" /> },
+const TERM_STATUS_CONFIG: Record<string, { label: string; classes: string; icon: React.ReactNode }> = {
+  upcoming: { label: 'Upcoming', classes: 'text-slate-600 bg-slate-50', icon: <Clock className="h-3.5 w-3.5" /> },
+  active:   { label: 'Active',   classes: 'text-emerald-600 bg-emerald-50', icon: <Play className="h-3.5 w-3.5" /> },
+  grading:  { label: 'Grading',  classes: 'text-amber-600 bg-amber-50', icon: <FileText className="h-3.5 w-3.5" /> },
+  closed:   { label: 'Closed',   classes: 'text-slate-500 bg-slate-100', icon: <Lock className="h-3.5 w-3.5" /> },
 };
 
 const TERM_TRANSITIONS: Record<string, Array<{ next: TermStatus; label: string; icon: React.ReactNode }>> = {
@@ -58,24 +58,25 @@ function StatusBadge({ status, size = 'md' }: { status: string; size?: 'sm' | 'm
   const padding = size === 'sm' ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs';
   const dotSize = size === 'sm' ? 'h-1 w-1' : 'h-1.5 w-1.5';
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full font-medium border ${padding}`} style={{ backgroundColor: m.bg, color: m.color, borderColor: `${m.color}20` }}>
-      <span className={`${dotSize} rounded-full`} style={{ backgroundColor: m.dot }} />
+    <span className={`inline-flex items-center gap-1.5 rounded-full font-medium border ${padding} ${m.classes}`}>
+      <span className={`${dotSize} rounded-full ${m.dot}`} />
       {m.label}
     </span>
   );
 }
 
-function TermCard({ term, terms, onUpdate, isPending }: { 
+function TermCard({ term, onUpdate, isPending, hasActiveTerm, isActivatingTerm }: { 
   term: Term; 
-  terms: Term[];
   onUpdate: (termId: string, status: string) => void;
   isPending: boolean;
+  hasActiveTerm: boolean;
+  isActivatingTerm: boolean;
 }) {
   const config = TERM_STATUS_CONFIG[term.status ?? 'upcoming'];
   const transitions = TERM_TRANSITIONS[term.status ?? 'upcoming'];
   
   const isActivateDisabled = transitions.some(t => t.next === 'active') && 
-                             terms.some(t => t.status === 'active' );
+                             (hasActiveTerm || isActivatingTerm);
 
   return (
     <div className="group relative bg-white border border-slate-200 rounded-lg hover:shadow-md transition-shadow duration-200">
@@ -85,7 +86,7 @@ function TermCard({ term, terms, onUpdate, isPending }: {
         <div className="flex items-start justify-between">
           <div>
             <h4 className="text-sm font-bold text-slate-900">Term {term.term_number}</h4>
-            <div className={`inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${config.bg} ${config.color}`}>
+            <div className={`inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium ${config.classes}`}>
               {config.icon}
               <span>{config.label}</span>
             </div>
@@ -107,7 +108,7 @@ function TermCard({ term, terms, onUpdate, isPending }: {
                   "bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200",
                   "disabled:opacity-50 disabled:cursor-not-allowed"
                 )}
-                title={isActivateDisabled ? 'Another term is currently active' : undefined}
+                title={isActivateDisabled ? 'Another term is currently active or activating' : undefined}
               >
                 {isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : transition.icon}
                 {transition.label}
@@ -136,7 +137,6 @@ export function YearDetailsView() {
 
 
   const [modal, setModal] = useState({ open: false, targetStatus: null as YearStatus | null, confirmInput: '' });
-  const [isConfirming, startConfirm] = useTransition();
 
   // Fetch Year Data
   const { data: allYears, isLoading: loadingYear } = useQuery({
@@ -169,7 +169,7 @@ export function YearDetailsView() {
     onSuccess: (result) => {
       if (result.success) {
         toast.success(result.message);
-        queryClient.invalidateQueries({ queryKey: ['academic'] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.terms(yearId) });
       } else {
         toast.error(result.error?.message || 'Failed to create terms');
       }
@@ -182,7 +182,7 @@ export function YearDetailsView() {
     onSuccess: (result) => {
       if (result.success) {
         toast.success('Term status updated');
-        queryClient.invalidateQueries({ queryKey: ['academic'] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.terms(yearId) });
       } else {
         toast.error(result.error?.message || 'Failed to update term');
       }
@@ -196,7 +196,8 @@ export function YearDetailsView() {
       if (result.success) {
         toast.success(`Academic year transitioned successfully`);
         setModal({ open: false, targetStatus: null, confirmInput: '' });
-        queryClient.invalidateQueries({ queryKey: ['academic'] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.years });
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.terms(yearId) });
       } else {
         toast.error(result.error?.message || 'Transition failed');
       }
@@ -225,15 +226,50 @@ export function YearDetailsView() {
 
   if (loadingYear || loadingTerms) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-300" />
+      <div className="space-y-8 animate-pulse">
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="p-6 border-b border-slate-100">
+            <div className="flex items-start justify-between">
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="h-7 w-48 bg-slate-200 rounded" />
+                  <div className="h-5 w-20 bg-slate-200 rounded-full" />
+                </div>
+                <div className="h-4 w-72 bg-slate-200 rounded" />
+              </div>
+              <div className="h-9 w-32 bg-slate-200 rounded-lg" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-slate-100">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="px-6 py-4 space-y-2">
+                <div className="h-3 w-16 bg-slate-200 rounded" />
+                <div className="h-7 w-10 bg-slate-200 rounded" />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-4">
+          <div className="h-4 w-36 bg-slate-200 rounded" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="bg-white border border-slate-200 rounded-lg p-4 pt-5 space-y-3">
+                <div className="space-y-2">
+                  <div className="h-4 w-24 bg-slate-200 rounded" />
+                  <div className="h-5 w-16 bg-slate-200 rounded-full" />
+                </div>
+                <div className="h-9 w-full bg-slate-200 rounded-md mt-3" />
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     );
   }
 
   if (!year) {
     return (
-      <div className="flex flex-col items-center justify-center h-96 gap-4">
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
         <AlertCircle className="h-12 w-12 text-slate-300" />
         <p className="text-slate-500">Academic year not found</p>
         <Link href="/admin/academic/setup/years" className="text-indigo-600 hover:text-indigo-700 text-sm underline">
@@ -243,13 +279,16 @@ export function YearDetailsView() {
     );
   }
 
+  const hasActiveTerm = terms.some(t => t.status === 'active');
+  const isActivatingTerm = updateTermMutation.isPending && updateTermMutation.variables?.status === 'active';
+
   const nextStatus = NEXT_STATUS[year.status];
   const statusMeta = STATUS_META[year.status];
   const transitionBlockedByActive = nextStatus === 'ACTIVE' && activeYear && activeYear.id !== year.id;
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <main className="max-w-6xl mx-auto px-6 py-8 space-y-8">
+    <div>
+      <div className="space-y-8">
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="p-6 border-b border-slate-100">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -312,7 +351,7 @@ export function YearDetailsView() {
             <div className="px-6 py-4">
               <p className="text-xs text-slate-400 uppercase tracking-wider">Status</p>
               <div className="flex items-center gap-2 mt-1">
-                <div className={`h-2 w-2 rounded-full`} style={{ backgroundColor: statusMeta?.dot || '#cbd5e1' }} />
+                <div className={`h-2 w-2 rounded-full ${statusMeta?.dot || 'bg-slate-300'}`} />
                 <span className="text-sm font-medium text-slate-700">{statusMeta?.label || 'Unknown'}</span>
               </div>
             </div>
@@ -357,9 +396,10 @@ export function YearDetailsView() {
                 <TermCard
                   key={term.id}
                   term={term}
-                  terms={terms}
                   onUpdate={(termId, status) => updateTermMutation.mutate({ termId, status: status as TermStatus })}
                   isPending={updateTermMutation.isPending && updateTermMutation.variables?.termId === term.id}
+                  hasActiveTerm={hasActiveTerm}
+                  isActivatingTerm={isActivatingTerm}
                 />
               ))}
             </div>
@@ -376,7 +416,7 @@ export function YearDetailsView() {
             </div>
           </div>
         </div>
-      </main>
+      </div>
 
       {modal.open && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setModal(m => ({ ...m, open: false }))}>
@@ -390,19 +430,17 @@ export function YearDetailsView() {
               </div>
               <p className="text-sm text-slate-600">
                 Transition <strong className="text-slate-900">{year.label}</strong> to{' '}
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs" style={{ backgroundColor: STATUS_META[modal.targetStatus!].bg, color: STATUS_META[modal.targetStatus!].color }}>
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs ${STATUS_META[modal.targetStatus!].classes}`}>
                   {STATUS_META[modal.targetStatus!].label}
                 </span>?
               </p>
-              {modal.targetStatus !== 'ACTIVE' && (
-                <div className="space-y-2">
-                  <label className="text-xs font-medium text-slate-600 block">Type <code className="px-1.5 py-0.5 bg-slate-100 rounded">{year.label}</code> to confirm</label>
-                  <input type="text" value={modal.confirmInput} onChange={(e) => setModal(m => ({ ...m, confirmInput: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" autoFocus />
-                </div>
-              )}
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-slate-600 block">Type <code className="px-1.5 py-0.5 bg-slate-100 rounded">{year.label}</code> to confirm</label>
+                <input type="text" value={modal.confirmInput} onChange={(e) => setModal(m => ({ ...m, confirmInput: e.target.value }))} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm" autoFocus />
+              </div>
               <div className="flex gap-3 pt-2">
                 <button onClick={() => setModal({ open: false, targetStatus: null, confirmInput: '' })} className="flex-1 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
-                <button disabled={(modal.targetStatus !== 'ACTIVE' && modal.confirmInput !== year.label) || transitionMutation.isPending} onClick={handleConfirm} className="flex-1 px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg disabled:opacity-50">
+                <button disabled={modal.confirmInput !== year.label || transitionMutation.isPending} onClick={handleConfirm} className="flex-1 px-4 py-2 text-sm font-medium bg-indigo-600 text-white rounded-lg disabled:opacity-50">
                   {transitionMutation.isPending ? 'Processing...' : 'Confirm Transition'}
                 </button>
               </div>

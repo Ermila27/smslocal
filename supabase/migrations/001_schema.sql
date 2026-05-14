@@ -253,6 +253,14 @@ CREATE TABLE enrollments (
     -- prevents duplicate enrollment
     UNIQUE (student_id, section_id)
 );
+/* for later check status status varchar(20)
+CHECK (
+  status IN (
+    'ACTIVE',
+    'COMPLETED',
+    'LEFT'
+  )
+)*/
 
 CREATE INDEX idx_enrollments_student ON enrollments(student_id);
 CREATE INDEX idx_enrollments_section ON enrollments(section_id);

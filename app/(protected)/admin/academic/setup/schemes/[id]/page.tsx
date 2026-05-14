@@ -1,18 +1,19 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   getAssessmentSchemeWithComponentsAction,
-  updateAssessmentSchemeAction,
   createSchemeComponentAction,
   updateSchemeComponentAction,
   deleteSchemeComponentAction,
 } from '@/modules/academic/actions/assessment.actions';
-import type { AssessmentSchemeWithStats, SchemeComponent } from '@/modules/academic/types/academic.types';
+import type { SchemeComponent } from '@/modules/academic/types/academic.types';
 import { cn } from '@/lib/utils';
+import { queryKeys } from '@/lib/query-keys';
 import {
   RefreshCw, 
   Plus, 
@@ -58,18 +59,26 @@ function StatusBadge({ isOperational }: { isOperational: boolean }) {
 export default function SchemeDetailPage() {
   const params = useParams();
   const schemeId = params.id as string;
+  const queryClient = useQueryClient();
 
-  const [scheme, setScheme] = useState<AssessmentSchemeWithStats | null>(null);
-  const [components, setComponents] = useState<SchemeComponent[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isLocked, setIsLocked] = useState(false);
-
-  // Form States
   const [showModal, setShowModal] = useState<'add' | 'edit' | null>(null);
   const [editingComponent, setEditingComponent] = useState<SchemeComponent | null>(null);
   const [formData, setFormData] = useState({ label: '', weight: '', maxMark: '100' });
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+
+  // ─── Data Loading with React Query ─────────────────────────────────────────
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: queryKeys.academic.schemes.detail(schemeId),
+    queryFn: async () => {
+      const res = await getAssessmentSchemeWithComponentsAction(schemeId);
+      if (!res.success) throw new Error(res.error?.message || 'Failed to load scheme');
+      return res.data!;
+    },
+  });
+
+  const scheme = data?.scheme ?? null;
+  const components = data?.components ?? [];
+  const isLocked = !!data?.isLocked;
 
   // ─── System Calculations ───────────────────────────────────────────────────
   const currentTotalWeight = useMemo(() => components.reduce((sum, c) => sum + (c.weight_percentage || 0), 0), [components]);
@@ -100,54 +109,54 @@ export default function SchemeDetailPage() {
     };
   }, [formData, components, showModal, editingComponent, currentTotalWeight]);
 
-  // ─── Data Loading ──────────────────────────────────────────────────────────
-  const loadData = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    const res = await getAssessmentSchemeWithComponentsAction(schemeId);
-    if (res.success && res.data) {
-      const { scheme: s, components: c, isLocked: lockedStatus } = res.data as any;
-      setScheme(s);
-      setComponents(c || []);
-      setIsLocked(!!lockedStatus);
-    }
-    setLoading(false);
-  }, [schemeId]);
+  // ─── Mutations ─────────────────────────────────────────────────────────────
+  const createMutation = useMutation({
+    mutationFn: (payload: { label: string; weight_percentage: number; max_mark: number }) =>
+      createSchemeComponentAction({ ...payload, scheme_id: schemeId }),
+    onSuccess: () => {
+      toast.success('Component added');
+      setShowModal(null);
+      setFormData({ label: '', weight: '', maxMark: '100' });
+      queryClient.invalidateQueries({ queryKey: queryKeys.academic.schemes.detail(schemeId) });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
 
-  useEffect(() => { loadData(); }, [loadData]);
+  const updateMutation = useMutation({
+    mutationFn: (payload: { component_id: string; label: string; weight_percentage: number; max_mark: number }) =>
+      updateSchemeComponentAction(payload),
+    onSuccess: () => {
+      toast.success('Component updated');
+      setShowModal(null);
+      queryClient.invalidateQueries({ queryKey: queryKeys.academic.schemes.detail(schemeId) });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
 
-  // ─── Actions ───────────────────────────────────────────────────────────────
-  const handleAction = async () => {
+  const deleteMutation = useMutation({
+    mutationFn: deleteSchemeComponentAction,
+    onSuccess: () => {
+      toast.success('Component deleted');
+      setDeleteId(null);
+      queryClient.invalidateQueries({ queryKey: queryKeys.academic.schemes.detail(schemeId) });
+    },
+    onError: (err: Error) => toast.error(err.message),
+  });
+
+  const isSubmitting = createMutation.isPending || updateMutation.isPending;
+
+  const handleAction = () => {
     if (!validation.isValid) return;
-    setIsSubmitting(true);
     const payload = { 
       label: formData.label.trim(), 
       weight_percentage: parseInt(formData.weight), 
       max_mark: parseInt(formData.maxMark) 
     };
-    
-    const res = showModal === 'add' 
-      ? await createSchemeComponentAction({ ...payload, scheme_id: schemeId })
-      : await updateSchemeComponentAction({ ...payload, component_id: editingComponent!.id });
 
-    if (res.success) {
-      toast.success(showModal === 'add' ? 'Component added' : 'Component updated');
-      setShowModal(null);
-      loadData(true);
+    if (showModal === 'add') {
+      createMutation.mutate(payload);
     } else {
-      toast.error(res.error?.message || 'Operation failed');
-    }
-    setIsSubmitting(false);
-  };
-
-  const handleDelete = async () => {
-    if (!deleteId) return;
-    const res = await deleteSchemeComponentAction(deleteId);
-    if (res.success) { 
-      toast.success('Component deleted'); 
-      setDeleteId(null); 
-      loadData(true); 
-    } else {
-      toast.error(res.error?.message || 'Delete failed');
+      updateMutation.mutate({ ...payload, component_id: editingComponent!.id });
     }
   };
 
@@ -159,49 +168,105 @@ export default function SchemeDetailPage() {
 
   const budgetStatus = getComponentBudgetStatus();
 
-  return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="sticky top-0 z-20 bg-white border-b border-slate-200 shadow-sm">
-        <div className="px-8 py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Link
-                href="/admin/academic/setup/schemes"
-                className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Link>
-              <div className="flex items-center gap-3">
-                <div className="h-9 w-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm">
-                  <FileText className="h-4 w-4 text-white" />
-                </div>
-                <div>
-                  <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-                    {scheme?.name || 'Assessment Scheme'}
-                  </h1>
-                  <p className="text-[11px] text-slate-500 font-medium">
-                    Grading framework and component configuration
-                  </p>
+  // ─── Loading Skeleton ──────────────────────────────────────────────────────
+  if (isLoading) {
+    return (
+      <div className="animate-pulse">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="h-8 w-8 bg-slate-200 rounded-lg" />
+          <div className="space-y-1.5">
+            <div className="h-5 w-48 bg-slate-200 rounded" />
+            <div className="h-3 w-36 bg-slate-200 rounded" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+              <div className="h-3 w-24 bg-slate-200 rounded mb-3" />
+              <div className="h-8 w-16 bg-slate-200 rounded" />
+            </div>
+          ))}
+        </div>
+        <div className="grid grid-cols-12 gap-6">
+          <div className="col-span-12 lg:col-span-4 space-y-5">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+                <div className="h-3 w-28 bg-slate-200 rounded mb-4" />
+                <div className="space-y-3">
+                  <div className="h-4 w-32 bg-slate-200 rounded" />
+                  <div className="h-4 w-24 bg-slate-200 rounded" />
                 </div>
               </div>
-            </div>
-            
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => loadData()}
-                disabled={loading}
-                className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-              </button>
+            ))}
+          </div>
+          <div className="col-span-12 lg:col-span-8">
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+              <div className="space-y-3">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="h-16 bg-slate-100 rounded-lg" />
+                ))}
+              </div>
             </div>
           </div>
         </div>
-      </header>
+      </div>
+    );
+  }
 
-      <div className="px-8 py-6">
-        <div className="max-w-[1400px] mx-auto">
+  // ─── Error State ───────────────────────────────────────────────────────────
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20">
+        <div className="h-12 w-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center mb-4">
+          <AlertCircle className="h-6 w-6 text-red-500" />
+        </div>
+        <p className="text-sm font-semibold text-slate-900">Failed to load scheme</p>
+        <p className="text-xs text-slate-500 mt-1 mb-4">An error occurred while fetching scheme data.</p>
+        <button
+          onClick={() => refetch()}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/admin/academic/setup/schemes"
+            className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 bg-indigo-600 rounded-xl flex items-center justify-center shadow-sm">
+              <FileText className="h-4 w-4 text-white" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold text-slate-900 tracking-tight">
+                {scheme?.name || 'Assessment Scheme'}
+              </h1>
+              <p className="text-[11px] text-slate-500 font-medium">
+                Grading framework and component configuration
+              </p>
+            </div>
+          </div>
+        </div>
+        
+        <button
+          onClick={() => refetch()}
+          disabled={isLoading}
+          className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 cursor-pointer"
+        >
+          <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
           
           {/* Stats Overview */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
@@ -400,14 +465,8 @@ export default function SchemeDetailPage() {
                 </div>
 
                 {/* Table Content */}
-                <div className="max-h-[calc(100vh-400px)] overflow-y-auto">
-                  {loading ? (
-                    <div className="p-6 space-y-3">
-                      {[1, 2, 3, 4].map((i) => (
-                        <div key={i} className="h-16 bg-slate-100 rounded-lg animate-pulse" />
-                      ))}
-                    </div>
-                  ) : components.length === 0 ? (
+                <div>
+                  {components.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-center">
                       <div className="h-16 w-16 rounded-full bg-slate-100 flex items-center justify-center mb-4">
                         <Database className="h-8 w-8 text-slate-300" />
@@ -488,8 +547,6 @@ export default function SchemeDetailPage() {
               </div>
             </div>
           </div>
-        </div>
-      </div>
 
       {/* Add/Edit Component Modal */}
       {showModal && (
@@ -646,10 +703,15 @@ export default function SchemeDetailPage() {
                   Cancel
                 </button>
                 <button
-                  onClick={handleDelete}
-                  className="flex-1 px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors cursor-pointer"
+                  onClick={() => deleteMutation.mutate(deleteId)}
+                  disabled={deleteMutation.isPending}
+                  className="flex-1 px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 disabled:bg-red-300 text-white rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
                 >
-                  Delete Component
+                  {deleteMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin mx-auto" />
+                  ) : (
+                    'Delete Component'
+                  )}
                 </button>
               </div>
             </div>

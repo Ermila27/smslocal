@@ -1,7 +1,7 @@
 // infrastructure/supabase/repositories/student.repository.ts
 import { supabaseAdmin } from '../admin';
 import type { IStudentRepository } from '@/modules/student/repository/student.repository.interface';
-import type { StudentRow, GuardianRow, GuardianWithPrimary } from '@/modules/student/types/student.types';
+import type { StudentRow, GuardianRow, GuardianWithPrimary, StudentListFilters, PaginatedStudentResult } from '@/modules/student/types/student.types';
 import { StudentInsert } from '../database.types';
 
 export class StudentRepository implements IStudentRepository {
@@ -180,6 +180,57 @@ export class StudentRepository implements IStudentRepository {
     }
 
     return (data || []) as StudentRow[];
+  }
+
+  async getPaginated(params: StudentListFilters): Promise<PaginatedStudentResult> {
+    const { page = 1, pageSize = 20, search, gender, is_active } = params;
+
+    let countQuery = supabaseAdmin
+      .from('students')
+      .select('*', { count: 'exact', head: true });
+
+    let dataQuery = supabaseAdmin
+      .from('students')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .range((page - 1) * pageSize, page * pageSize - 1);
+
+    if (is_active !== undefined) {
+      countQuery = countQuery.eq('is_active', is_active);
+      dataQuery = dataQuery.eq('is_active', is_active);
+    } else {
+      countQuery = countQuery.eq('is_active', true);
+      dataQuery = dataQuery.eq('is_active', true);
+    }
+
+    if (gender) {
+      countQuery = countQuery.eq('gender', gender);
+      dataQuery = dataQuery.eq('gender', gender);
+    }
+
+    if (search) {
+      const pattern = `%${search}%`;
+      const filter = `or(first_name.ilike.${pattern},father_name.ilike.${pattern},grand_father_name.ilike.${pattern},student_id.ilike.${pattern})`;
+      countQuery = countQuery.or(filter);
+      dataQuery = dataQuery.or(filter);
+    }
+
+    const [{ count }, { data, error }] = await Promise.all([
+      countQuery,
+      dataQuery,
+    ]);
+
+    if (error) {
+      throw new Error(`Failed to fetch paginated students: ${error.message}`);
+    }
+
+    return {
+      data: (data || []) as StudentRow[],
+      total: count ?? 0,
+      page,
+      pageSize,
+      totalPages: count ? Math.ceil(count / pageSize) : 0,
+    };
   }
 
   async updateStudent(id: string, data: Partial<StudentRow>): Promise<StudentRow> {

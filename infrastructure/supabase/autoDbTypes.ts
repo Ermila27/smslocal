@@ -103,6 +103,57 @@ export type Database = {
         }
         Relationships: []
       }
+      enrollment_results: {
+        Row: {
+          created_at: string | null
+          decided_at: string | null
+          decided_by: string | null
+          enrollment_id: string
+          final_average: number | null
+          id: string
+          official_outcome: string
+          recommended_outcome: string
+          remarks: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          enrollment_id: string
+          final_average?: number | null
+          id?: string
+          official_outcome: string
+          recommended_outcome: string
+          remarks?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          decided_at?: string | null
+          decided_by?: string | null
+          enrollment_id?: string
+          final_average?: number | null
+          id?: string
+          official_outcome?: string
+          recommended_outcome?: string
+          remarks?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "enrollment_results_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "enrollment_results_enrollment_id_fkey"
+            columns: ["enrollment_id"]
+            isOneToOne: true
+            referencedRelation: "enrollments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       enrollments: {
         Row: {
           created_at: string | null

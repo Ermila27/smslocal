@@ -128,7 +128,7 @@ export interface SectionTeachingOverview {
 
     name: string;
 
-    status: string;
+    status: string | null;
 
     assignable: boolean;
   };

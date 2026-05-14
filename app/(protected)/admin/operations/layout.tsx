@@ -18,7 +18,7 @@ export default async function OperationsLayout({
   }
 
   return (
-    <div className="flex flex-col min-h-screen">
+    <div className="flex flex-col">
       <Suspense fallback={<AcademicTopBarFallback />}>
         <AcademicTopBar
           allYears={allYears}

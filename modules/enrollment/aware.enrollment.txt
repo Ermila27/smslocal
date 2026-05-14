@@ -1,0 +1,6 @@
+Enrollment Module
+- Clean layered architecture: types → repository(interface) → service → rules → validation → actions
+- Academic year ID derived from sections table (NOT on enrollments table)
+- Year detection: REGISTRATION → ACTIVE (never use is_current for enrollment decisions)
+- Repository interface at modules/enrollment/repository/
+- Implementation at infrastructure/supabase/repositories/enrollment.repository.ts

@@ -283,6 +283,31 @@ export class StaffService {
       );
     }
 
+    if (!existing.is_active) {
+      throw createError.businessRule(
+        'Staff member is already inactive.'
+      );
+    }
+
+    if (existing.role === 'admin') {
+      const admins =
+        await this.repository.getStaffByRole(
+          'admin'
+        );
+
+      const activeAdmins = admins.filter(
+        (a) => a.is_active
+      );
+
+      if (
+        activeAdmins.length <= 1
+      ) {
+        throw createError.businessRule(
+          'Cannot deactivate the only active admin. Promote another staff member to admin first.'
+        );
+      }
+    }
+
     await this.repository.softDelete(
       staffId
     );
@@ -309,7 +334,7 @@ export class StaffService {
     const base =
       `${firstName}.${lastName}`
         .toLowerCase()
-        .replace(/[^a-z0-9]/g, '');
+        .replace(/[^a-z0-9.]/g, '');
 
     let username = base;
 

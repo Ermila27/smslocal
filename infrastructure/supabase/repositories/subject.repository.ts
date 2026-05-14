@@ -322,7 +322,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
       }));
   }
 
-  async getGradesBySubject(subjectId: string): Promise<any[]> {
+  async getGradesBySubject(subjectId: string): Promise<GradeSubjectScheme[]> {
     const supabase = await this.getClient();
 
     const { data, error } = await supabase
@@ -338,7 +338,7 @@ private async getOrCreateDefaultSchemeId(): Promise<string> {
       .eq("subject_id", subjectId);
 
     if (error) throw new Error(`Failed to fetch subject grades: ${error.message}`);
-    return data || [];
+    return (data || []) as GradeSubjectScheme[];
   }
 
   async getGradeSubjectScheme(gradeId: string, subjectId: string, yearId: string): Promise<GradeSubjectScheme | null> {

@@ -4,7 +4,7 @@
 import { StudentService } from '../service/student.service';
 import { StudentRepository } from '@/infrastructure/supabase/repositories/student.repository';
 import { handleError } from '@/core/errors';
-import type { CreateStudentDto, CreateStudentResponse } from '../types/student.types';
+import type { CreateStudentDto, CreateStudentResponse, StudentListFilters, PaginatedStudentResult } from '../types/student.types';
 
 const repository = new StudentRepository();
 const service = new StudentService(repository);
@@ -41,6 +41,25 @@ export async function getAllStudentsAction(filters?: { is_active?: boolean }) {
       success: false,
       error: errResult.message,
     };
+  }
+}
+
+/**
+ * Get paginated students with search + filter
+ */
+export async function getPaginatedStudentsAction(params?: StudentListFilters) {
+  try {
+    const result = await service.getPaginatedStudents({
+      page: params?.page ?? 1,
+      pageSize: params?.pageSize ?? 20,
+      search: params?.search,
+      gender: params?.gender,
+      is_active: params?.is_active ?? true,
+    });
+    return { success: true, data: result };
+  } catch (error: unknown) {
+    const errResult = handleError(error);
+    return { success: false, error: errResult.message };
   }
 }
 

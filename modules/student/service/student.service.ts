@@ -1,7 +1,7 @@
 // modules/student/service/student.service.ts
 import { StudentRules } from '../rules/student.rules';
 import { studentValidation } from '../validation/student.schema';
-import type { CreateStudentDto, CreateStudentResponse } from '../types/student.types';
+import type { CreateStudentDto, CreateStudentResponse, StudentListFilters, PaginatedStudentResult } from '../types/student.types';
 import { IStudentRepository } from '../repository/student.repository.interface';
 import { createError } from '@/core/errors';
 
@@ -79,6 +79,10 @@ export class StudentService {
 
   async getAllStudents(filters?: { is_active?: boolean }) {
     return this.repository.getAll(filters);
+  }
+
+  async getPaginatedStudents(params: StudentListFilters): Promise<PaginatedStudentResult> {
+    return this.repository.getPaginated(params);
   }
 
   async updateStudent(studentId: string, dto: Partial<CreateStudentDto>) {

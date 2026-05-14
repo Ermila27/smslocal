@@ -26,111 +26,88 @@ export function AssignmentRow({
   const highWorkload = row.workload_count > 6;
 
   return (
-    <tr className="bg-white align-middle">
-      <td className="px-4 py-4">
-        <div>
-          <p className="font-medium text-slate-950">
-            {row.subject_name}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">
-            {row.subject_code || 'No subject code'}
-          </p>
-        </div>
+    <tr className="border-b" style={{ borderColor: 'var(--color-border)' }}>
+      {/* Subject Column */}
+      <td className="px-4 py-3">
+        <p className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
+          {row.subject_name}
+        </p>
+        <p className="text-[10px] text-slate-400 mt-0.5">
+          {row.subject_code || 'No code'}
+        </p>
       </td>
 
-      <td className="px-4 py-4">
+      {/* Teacher Assignment Column */}
+      <td className="px-4 py-3">
         {isAssigned ? (
-          <div className="border bg-slate-50 px-3 py-2">
-            <div className="flex items-center gap-2">
-              <UserCheck className="h-4 w-4 text-emerald-600" />
-              <p className="font-medium text-slate-950">
-                {row.teacher_name}
-              </p>
-            </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-500">
-              <span>
-                Staff ID:{' '}
-                {teacher?.staff_id_string ?? 'Unavailable'}
-              </span>
-              <span>
-                Workload: {row.workload_count} classes
-              </span>
-            </div>
+          <div className="flex items-center gap-2">
+            <UserCheck className="h-3.5 w-3.5 text-emerald-500" />
+            <span className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
+              {row.teacher_name}
+            </span>
           </div>
         ) : (
-          <div className="border border-amber-200 bg-amber-50 px-3 py-2">
-            <div className="flex items-center gap-2 text-amber-800">
-              <AlertTriangle className="h-4 w-4" />
-              <p className="font-medium">
-                Teacher required
-              </p>
-            </div>
-            <p className="mt-1 text-xs text-amber-700">
-              No teacher is assigned to this subject.
-            </p>
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+            <span className="text-sm text-slate-500">Unassigned</span>
           </div>
         )}
       </td>
 
-      <td className="px-4 py-4">
+      {/* Workload Column */}
+      <td className="px-4 py-3">
         {isAssigned ? (
           <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-slate-900">
+            <span className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
               {row.workload_count}
             </span>
-            <span className="text-xs text-slate-500">
-              classes
-            </span>
+            <span className="text-[10px] text-slate-400">classes</span>
             {highWorkload && (
-              <Badge
-                variant="warning"
-                className="gap-1"
-              >
-                <AlertTriangle className="h-3 w-3" />
+              <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700">
                 High
-              </Badge>
+              </span>
             )}
           </div>
         ) : (
-          <span className="text-sm text-slate-400">
-            Not applicable
+          <span className="text-sm text-slate-400">—</span>
+        )}
+      </td>
+
+      {/* Status Column */}
+      <td className="px-4 py-3">
+        {isAssigned ? (
+          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">
+            Assigned
+          </span>
+        ) : (
+          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-700">
+            Unassigned
           </span>
         )}
       </td>
 
-      <td className="px-4 py-4">
+      {/* Action Column */}
+      <td className="px-4 py-3 text-right">
         {isAssigned ? (
-          <Badge variant="success">Assigned</Badge>
-        ) : (
-          <Badge
-            variant="warning"
-            className="bg-amber-100 text-amber-800 hover:bg-amber-100"
-          >
-            Unassigned
-          </Badge>
-        )}
-      </td>
-
-      <td className="px-4 py-4 text-right">
-        {isAssigned ? (
-          <Button
+          <button
             type="button"
-            variant="outline"
-            size="sm"
             disabled={disabled}
             onClick={onChange}
+            className="text-xs font-medium transition-colors hover:opacity-70 disabled:opacity-50 cursor-pointer"
+            style={{ color: 'var(--color-sidebar-text)' }}
           >
-            Change Teacher
-          </Button>
+            Change
+          </button>
         ) : (
-          <Button
+          <button
             type="button"
-            size="sm"
             disabled={disabled}
             onClick={onAssign}
+            className="text-xs font-medium transition-colors hover:opacity-70 disabled:opacity-50 cursor-pointer"
+            style={{ color: 'var(--color-primary)' }}
           >
-            Assign Teacher
-          </Button>
+            Assign
+          </button>
         )}
       </td>
     </tr>

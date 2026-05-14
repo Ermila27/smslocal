@@ -1,9 +1,8 @@
-import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getAcademicShellData } from '@/modules/academic/data/get-academic-context';
-import { getGradeAction } from '@/modules/academic/actions/academic.actions';
+import { SubjectRepository } from '@/infrastructure/supabase/repositories/subject.repository';
+import { SubjectService } from '@/modules/academic/service/subject.service';
 import { GradeSubjectsView } from './grade-subjects-view';
-import { Loader2 } from 'lucide-react';
 
 function withYear(path: string, yearId: string): string {
   return `${path}?year=${yearId}`;
@@ -21,30 +20,24 @@ export default async function OperationsGradeSubjectsPage({
   const { allYears, currentYear } = await getAcademicShellData();
 
   const yearId = year || currentYear?.id;
-  if (!yearId) {
-    redirect('/admin/operations');
-  }
+  if (!yearId) redirect('/admin/operations');
 
-  const isValid = allYears.some(y => y.id === yearId);
-  if (!isValid) {
-    redirect('/admin/operations');
-  }
+  if (!allYears.some(y => y.id === yearId)) redirect('/admin/operations');
 
-  const gradeResult = await getGradeAction(gradeId);
-  if (!gradeResult.success || !gradeResult.data) {
-    redirect(withYear('/admin/operations/grades', yearId));
-  }
+  const repository = new SubjectRepository();
+  const service = new SubjectService(repository);
+
+  const pageData = await service.getGradeSubjectsPageData(gradeId, yearId);
+  if (!pageData) redirect(withYear('/admin/operations/grades', yearId));
+
+  const selectedYear = allYears.find(y => y.id === yearId)!;
 
   return (
-    <Suspense fallback={
-      <div className="flex items-center justify-center h-screen bg-slate-50">
-        <div className="text-center">
-          <Loader2 className="h-8 w-8 animate-spin text-indigo-500 mx-auto mb-3" />
-          <p className="text-sm text-slate-500">Loading curriculum details...</p>
-        </div>
-      </div>
-    }>
-      <GradeSubjectsView />
-    </Suspense>
+    <GradeSubjectsView
+      gradeId={gradeId}
+      yearId={yearId}
+      selectedYearLabel={selectedYear.label}
+      initialData={pageData}
+    />
   );
 }

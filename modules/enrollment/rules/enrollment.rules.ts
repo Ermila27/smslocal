@@ -1,43 +1,42 @@
-// modules/enrollment/rules/enrollment.rules.ts
 import { createError } from '@/core/errors';
-import type { PreviousEnrollmentSummary } from '../types/enrollment.types';
-
-export class EnrollmentRuleError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'EnrollmentRuleError';
-  }
-}
+import type { PreviousEnrollment, GradeWithSections } from '../types/enrollment.types';
 
 export const EnrollmentRules = {
   /**
-   * 1. Enrollment is only allowed in the CURRENT academic year
+   * 1. Enrollment allowed when year is in REGISTRATION or ACTIVE status
    */
-  ensureCurrentAcademicYear(year: { is_current?: boolean } | null): void {
-    if (!year || !year.is_current) {
+  ensureCurrentAcademicYear(year: { status?: string } | null): void {
+    if (!year) {
       throw createError.businessRule(
-        'Enrollment is only allowed in the current academic year. Please set a year as current first.'
+        'No academic year found. Create and activate a year first.'
       );
+    }
+    if (year.status !== 'REGISTRATION' && year.status !== 'ACTIVE') {
+      const message = year.status === 'PLANNING'
+        ? 'Academic year is in PLANNING. Move it to REGISTRATION to enroll students.'
+        : year.status === 'FINALIZED' || year.status === 'ARCHIVED'
+        ? `Academic year is ${year.status}. Enrollment is no longer allowed.`
+        : 'Academic year must be in REGISTRATION or ACTIVE status for enrollment.';
+      throw createError.businessRule(message);
     }
   },
 
   /**
-   * 2. There must be at least one ACTIVE term in the current year
+   * 2. At least one term must exist
    */
   ensureHasActiveTerm(terms: Array<{ status: string }>): void {
-    const hasActiveTerm = terms.some(term => term.status === 'active');
-    if (!hasActiveTerm) {
+    if (!terms || terms.length === 0) {
       throw createError.businessRule(
-        'Cannot enroll students. Please activate at least one term in the current academic year.'
+        'Cannot enroll. Create at least one term in the current academic year first.'
       );
     }
   },
 
   /**
-   * 3. Student cannot have an Active enrollment in the same academic year
+   * 3. No duplicate Active enrollment in the current year
    */
   ensureNoActiveEnrollmentThisYear(existing: { status?: string | null } | null): void {
-    if (existing && existing?.status === 'Active') {
+    if (existing?.status === 'Active') {
       throw createError.businessRule(
         'This student is already actively enrolled in the current academic year.'
       );
@@ -45,87 +44,106 @@ export const EnrollmentRules = {
   },
 
   /**
-   * 4. Smart grade suggestion for existing students (real school logic)
+   * 4. Section must belong to the current academic year
    */
-  getGradeSuggestion(previous: PreviousEnrollmentSummary | null): {
+  ensureSectionBelongsToCurrentYear(sectionYearId: string, currentYearId: string): void {
+    if (sectionYearId !== currentYearId) {
+      throw createError.businessRule(
+        'Selected section does not belong to the current academic year.'
+      );
+    }
+  },
+
+  /**
+   * 5. Smart grade suggestion based on previous year outcome
+   * Pass all grades sorted by display_order so we can compute "next grade"
+   */
+  getGradeSuggestion(
+    previous: PreviousEnrollment | null,
+    allGrades: Array<{ id: string; level_name: string; display_order: number }>
+  ): {
     recommendedGradeId?: string;
     recommendedGradeName?: string;
     message: string;
   } {
     if (!previous) {
       return {
-        recommendedGradeId: undefined,
-        recommendedGradeName: undefined,
-        message: 'New student - please select the appropriate grade and section.',
+        message: 'New student — select the appropriate grade and section.',
       };
     }
 
-    switch (previous.status) {
-      case 'Promoted':
-        return {
-          recommendedGradeId: undefined,
-          recommendedGradeName: previous.grade_level,
-          message: `Student was Promoted from Grade ${previous.grade_level}. Consider next grade.`,
-        };
-      case 'Failed':
-        return {
-          recommendedGradeId: undefined,
-          recommendedGradeName: previous.grade_level,
-          message: `Student Failed in Grade ${previous.grade_level}. Repeat same grade recommended.`,
-        };
-      case 'Left':
-        return {
-          recommendedGradeId: undefined,
-          recommendedGradeName: undefined,
-          message: 'Student previously Left. Please confirm before re-enrolling.',
-        };
-      case 'Active':
-        return {
-          recommendedGradeId: undefined,
-          recommendedGradeName: previous.grade_level,
-          message: 'Student is currently Active. They cannot enroll again this year.',
-        };
-      default:
-        return {
-          recommendedGradeId: undefined,
-          recommendedGradeName: undefined,
-          message: 'Student has previous enrollment. Please review and select correct grade.',
-        };
+    if (previous.outcome === 'FINISHED') {
+      return {
+        message: `Student finished Grade ${previous.grade_name}. No further enrollment available.`,
+      };
     }
+
+    const prevGrade = allGrades.find(g => g.level_name === previous.grade_name);
+
+    if (previous.outcome === 'REPEATED' && prevGrade) {
+      return {
+        recommendedGradeId: prevGrade.id,
+        recommendedGradeName: prevGrade.level_name,
+        message: `Student repeated Grade ${prevGrade.level_name} last year. Same grade recommended.`,
+      };
+    }
+
+    if (previous.outcome === 'PROMOTED' && prevGrade) {
+      const nextGrade = allGrades.find(g => g.display_order === prevGrade.display_order + 1);
+      if (nextGrade) {
+        return {
+          recommendedGradeId: nextGrade.id,
+          recommendedGradeName: nextGrade.level_name,
+          message: `Student was promoted from Grade ${prevGrade.level_name}. Suggested: ${nextGrade.level_name}.`,
+        };
+      }
+      return {
+        message: `Student was promoted from Grade ${prevGrade.level_name} but no higher grade found. Contact admin.`,
+      };
+    }
+
+    return {
+      message: previous.outcome
+        ? `Previous outcome: ${previous.outcome}. Review and select manually.`
+        : 'Student has prior enrollment records. Review and select grade.',
+    };
   },
 
   /**
-   * 5. Only 'Left' status can be manually updated by admin
+   * 6. Only 'Withdrawn' can be set manually by admin
    */
   ensureValidManualStatusUpdate(newStatus: string): void {
-    if (newStatus !== 'Left') {
+    if (newStatus !== 'Withdrawn') {
       throw createError.businessRule(
-        "Only 'Left' status can be updated manually. Promotion/Failed is calculated automatically from final_average."
+        "Only 'Withdrawn' can be set manually. Promotion/repetition is calculated automatically at year-end."
       );
     }
   },
 
   /**
-   * 6. Capacity warning (soft) - private schools often exceed slightly
+   * 7. Capacity is a soft warning — warn but allow
    */
-  warnIfSectionOverCapacity(remainingSpots: number, sectionLabel: string): void {
-    if (remainingSpots < 0) {
-      console.warn(`Warning: Section ${sectionLabel} is over capacity by ${Math.abs(remainingSpots)} students.`);
-      // In UI we will show warning but still allow enrollment
-    } else if (remainingSpots <= 3) {
-      console.warn(`Warning: Section ${sectionLabel} has only ${remainingSpots} spots left.`);
+  warnIfSectionOverCapacity(section: { label: string; remaining_spots: number; status: string }): void {
+    if (section.remaining_spots <= 0) {
+      console.warn(
+        `Section ${section.label} is ${section.status}. ${Math.abs(section.remaining_spots)} over capacity.`
+      );
+    } else if (section.remaining_spots <= 5) {
+      console.warn(`Section ${section.label} has only ${section.remaining_spots} spots left.`);
     }
   },
 
   /**
-   * 7. Prevent enrollment when term is not suitable
+   * 8. Mark grades as recommended based on suggestion
    */
-  ensureTermAllowsEnrollment(termStatuses: Array<{ status: string }>): void {
-    const hasActiveTerm = termStatuses.some(t => t.status === 'active');
-    if (!hasActiveTerm) {
-      throw createError.businessRule(
-        'Enrollment is only allowed when at least one term is in "active" status.'
-      );
-    }
+  applySuggestionToGrades(
+    grades: GradeWithSections[],
+    recommendedGradeId?: string
+  ): GradeWithSections[] {
+    if (!recommendedGradeId) return grades;
+    return grades.map(g => ({
+      ...g,
+      isRecommended: g.id === recommendedGradeId,
+    }));
   },
 };

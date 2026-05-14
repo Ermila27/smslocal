@@ -65,3 +65,21 @@ export interface UpdateStudentDto {
   phone?: string;
   address?: string;
 }
+
+// ====================== PAGINATION ======================
+
+export interface StudentListFilters {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  gender?: 'Male' | 'Female';
+  is_active?: boolean;
+}
+
+export interface PaginatedStudentResult {
+  data: StudentRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}

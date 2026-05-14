@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
@@ -40,7 +40,9 @@ export default function NewStudentPage() {
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const urlYearId = searchParams?.get('yearId') || null;
-  
+  const redirectUrl = searchParams?.get('redirect') || null;
+  const hasRedirect = useRef(!!redirectUrl);
+
   const { data: years = [], isLoading: loadingYears } = useQuery({
     queryKey: queryKeys.academic.years,
     queryFn: getAllAcademicYearsAction,
@@ -57,9 +59,9 @@ export default function NewStudentPage() {
   useEffect(() => {
     if (!loadingYears && years.length === 0) {
       window.location.href = '/admin/academic/setup/years';
-    } else if (!loadingYears && years.length > 0 && !urlYearId) {
+    } else if (!loadingYears && years.length > 0 && !urlYearId && !hasRedirect.current) {
       const firstYear = years[0];
-      router.push(`/admin/students/new?yearId=${firstYear.id}`);
+      router.push(`/admin/academic/students/new?yearId=${firstYear.id}`);
     }
   }, [loadingYears, years, urlYearId, router]);
   
@@ -91,7 +93,12 @@ export default function NewStudentPage() {
       if (result.success) {
         toast.success(result.message || 'Student registered successfully');
         queryClient.invalidateQueries({ queryKey: ['students'] });
-        router.push(`/admin/students/${result.student?.id}/profile`);
+        if (redirectUrl && result.student?.id) {
+          const separator = redirectUrl.includes('?') ? '&' : '?';
+          router.push(`${redirectUrl}${separator}student=${result.student.id}`);
+        } else {
+          router.push(`/admin/academic/students/${result.student?.id}/profile`);
+        }
       } else {
         toast.error(result.error || 'Failed to register student');
       }
@@ -181,7 +188,7 @@ export default function NewStudentPage() {
       <div className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between sticky top-0 z-10">
         <div className="flex items-center gap-2 text-sm text-slate-500">
           <LayoutGrid className="h-4 w-4" />
-          <Link href="/admin/students" className="hover:text-slate-800">Registry</Link>
+          <Link href="/admin/academic/students" className="hover:text-slate-800">Registry</Link>
           <ChevronRight className="h-3 w-3" />
           <span className="text-slate-800 font-medium">New Student</span>
         </div>
@@ -448,7 +455,7 @@ export default function NewStudentPage() {
 
             {/* Form Actions */}
             <div className="flex justify-end gap-3 pt-2">
-              <Link href="/admin/students">
+              <Link href="/admin/academic/students">
                 <button
                   type="button"
                   className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors cursor-pointer"

@@ -1,115 +1,97 @@
-// modules/enrollment/types/enrollment.types.ts
 import type { Database } from '@/infrastructure/supabase/autoDbTypes';
 
 // ====================== DB ROW TYPES ======================
 export type EnrollmentRow = Database['public']['Tables']['enrollments']['Row'];
+// Actual columns: id, student_id, section_id, status, created_at
+// academic_year_id is NOT on this table — derived from sections
 
-// ====================== DOMAIN / VIEW TYPES ======================
-/**
- * Extended enrollment with useful context for UI and business logic
- */
-export interface EnrollmentWithDetails extends EnrollmentRow {
-  section: {
-    id: string;
-    label: string;
-    max_capacity: number;
-    current_students: number;
-    remaining_spots: number;
-  };
-  grade: {
-    id: string;
-    level_name: string;
-  };
-  academic_year: {
-    id: string;
-    label: string;
-    is_current: boolean;
-  };
+// ====================== SECTION CAPACITY ======================
+/** Capacity + status per section (from section_status_summary view + UI-friendly names) */
+export interface SectionCapacity {
+  id: string;
+  label: string;
+  max_capacity: number;
+  current_students: number;
+  remaining_spots: number;
+  status: 'Normal' | 'Near Full' | 'Over Capacity';
 }
 
-/**
- * Summary of student's previous enrollment (used for smart suggestions)
- */
-export interface PreviousEnrollmentSummary {
+// ====================== DOMAIN TYPES ======================
+export interface EnrollmentWithDetails {
+  id: string;
+  student_id: string;
+  section_id: string;
+  status: string;
+  created_at: string | null;
+  section_label: string;
+  max_capacity: number;
+  grade_id: string;
+  grade_name: string;
+  academic_year_id: string;
+  academic_year_label: string;
+  is_current_year: boolean;
+}
+
+export interface PreviousEnrollment {
   enrollment_id: string;
   academic_year_label: string;
-  grade_level: string;
+  grade_name: string;
   section_label: string;
-  status: 'Active' | 'Promoted' | 'Failed' | 'Left';
-  final_average?: number | null;
-}
-
-// Add this to modules/enrollment/types/enrollment.types.ts
-
-// modules/enrollment/types/enrollment.types.ts
-// ... existing types ...
-
-/**
- * Full suggestion for the Enroll page UI
- * Helps admin make correct decision quickly
- */
-export interface EnrollmentSuggestion {
-  isNewStudent: boolean;
-  previousStatus?: 'Active' | 'Promoted' | 'Failed' | 'Left' | null;   // Fixed type
-  recommendedGradeId?: string;
-  recommendedGradeName?: string;
-  message: string;                    // Clear guidance for admin
-  availableGrades: Array<{
-    id: string;
-    level_name: string;
-    isRecommended?: boolean;
-    sections: Array<{
-      id: string;
-      label: string;
-      max_capacity: number;
-      current_students: number;
-      remaining_spots: number;
-      status: 'Normal' | 'Near Full' | 'Over Capacity';
-    }>;
-  }>;
+  final_average: number | null;
+  outcome: 'PROMOTED' | 'REPEATED' | 'FINISHED' | null;
 }
 
 // ====================== DTOs ======================
-/**
- * Input for creating a new enrollment
- * Note: academic_year_id is NOT included - system always uses current year
- */
 export interface CreateEnrollmentDto {
   student_id: string;
   section_id: string;
+  academic_year_id?: string;
 }
 
-/**
- * Input for manually updating status (only 'Left' allowed)
- */
 export interface UpdateEnrollmentStatusDto {
   enrollment_id: string;
-  status: 'Left';
+  status: 'Withdrawn';
 }
 
-/**
- * Response from enrollStudent action/service
- */
-export interface EnrollStudentResponse {
+// ====================== UI HELPERS ======================
+export interface GradeWithSections {
+  id: string;
+  level_name: string;
+  display_order: number;
+  isRecommended?: boolean;
+  sections: SectionCapacity[];
+}
+
+export interface EnrollmentSuggestion {
+  isNewStudent: boolean;
+  previousOutcome: PreviousEnrollment['outcome'];
+  recommendedGradeId?: string;
+  recommendedGradeName?: string;
+  message: string;
+  availableGrades: GradeWithSections[];
+}
+
+// ====================== RESPONSES ======================
+export interface ActionResponse<T = undefined> {
   success: boolean;
-  data?: {
-    enrollment: EnrollmentRow;
-    suggestion_used?: string;
-  };
+  data?: T;
   message?: string;
   error?: string;
 }
 
-/**
- * Response from getEnrollmentSuggestionsAction
- */
-export interface EnrollmentSuggestionsResponse {
-  success: boolean;
-  data?: EnrollmentSuggestion;
-  error?: string;
+export interface EnrollStudentResponse extends ActionResponse<{
+  enrollment: EnrollmentRow;
+}> {}
+
+export interface EnrolledStudentWithDetails {
+  enrollment_id: string;
+  student_id: string;
+  student_first_name: string;
+  student_father_name: string;
+  student_grand_father_name: string | null;
+  student_identifier: string;
+  status: string | null;
+  enrolled_at: string | null;
 }
 
-export interface CreateEnrollmentDto {
-  student_id: string;
-  section_id: string;
-}
+export interface EnrollmentSuggestionsResponse extends ActionResponse<EnrollmentSuggestion> {}

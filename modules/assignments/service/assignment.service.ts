@@ -276,6 +276,7 @@ async getSectionTeachingOverview(
       id: term.id,
       name: `Term ${term.term_number}`,
       status: term.status,
+      assignable: term.status !== 'closed' && term.is_locked !== true,
     },
 
     stats: {

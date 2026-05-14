@@ -1,56 +1,68 @@
 import Link from 'next/link';
-import { Settings, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 
 function InstitutionalNavigation() {
   const groups = [
     {
       title: 'Institutional Setup',
-      icon: <Settings size={14} />,
       links: [
         { href: '/admin/academic/setup/grades', label: 'Grades', description: 'Define grade levels and education structure' },
         { href: '/admin/academic/setup/subjects', label: 'Subjects', description: 'Manage subject catalog' },
         { href: '/admin/academic/setup/schemes', label: 'Assessment Schemes', description: 'Configure grading models' },
         { href: '/admin/academic/setup/years', label: 'Academic Years', description: 'Manage year lifecycle and terms' },
+        { href: '/admin/academic/staff', label: 'Staff', description: 'Manage teachers, admins, and registrars' },
+        { href: '/admin/academic/students', label: 'Students', description: 'Register and manage student records' },
       ],
     },
   ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      {groups.map((group) => (
-        <div key={group.title} className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-          <div className="flex items-center gap-2 border-b border-slate-100 px-4 py-2.5 bg-slate-50">
-            <span className="text-slate-500">{group.icon}</span>
-            <h2 className="text-xs font-semibold text-slate-600 uppercase tracking-wider">{group.title}</h2>
-          </div>
-          <div className="divide-y divide-slate-50">
-            {group.links.map((link) => (
-              <Link key={link.href} href={link.href}
-                className="block px-4 py-3 hover:bg-slate-50 transition-colors group/link"
-              >
-                <div className="flex items-start justify-between">
+    <div className="border rounded-md overflow-hidden" style={{ borderColor: 'var(--color-border)' }}>
+      <div className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
+        {groups.map((group) => (
+          <div key={group.title}>
+            <div className="px-4 py-2" style={{ backgroundColor: 'rgba(0, 0, 0, 0.02)' }}>
+              <h2 className="text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--color-sidebar-text)' }}>
+                {group.title}
+              </h2>
+            </div>
+            <div className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
+              {group.links.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  className="flex items-center justify-between px-4 py-3 transition-colors hover:bg-slate-50 group"
+                >
                   <div>
-                    <h3 className="text-sm font-medium text-slate-900 group-hover/link:text-indigo-600 transition-colors">{link.label}</h3>
-                    <p className="text-xs text-slate-500 mt-0.5">{link.description}</p>
+                    <p className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
+                      {link.label}
+                    </p>
+                    <p className="text-xs" style={{ color: 'var(--color-sidebar-text)' }}>
+                      {link.description}
+                    </p>
                   </div>
-                  <ChevronRight size={14} className="text-slate-300 mt-1 group-hover/link:translate-x-0.5 transition-transform" />
-                </div>
-              </Link>
-            ))}
+                  <ChevronRight size={14} className="text-slate-300 transition-transform group-hover:translate-x-0.5" />
+                </Link>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
 
 export default function AcademicPage() {
   return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="max-w-4xl mx-auto px-6 py-12">
-        <div className="mb-8">
-          <h1 className="text-2xl font-semibold text-slate-900">Academic Setup</h1>
-          <p className="text-sm text-slate-500 mt-1">Configure institutional master data</p>
+    <div className="min-h-screen" style={{ backgroundColor: 'var(--color-background)' }}>
+      <div className="max-w-3xl mx-auto px-6 py-10">
+        <div className="mb-6">
+          <h1 className="text-xl font-semibold" style={{ color: 'var(--color-foreground)' }}>
+            Academic Setup
+          </h1>
+          <p className="text-sm mt-1" style={{ color: 'var(--color-sidebar-text)' }}>
+            Configure institutional master data
+          </p>
         </div>
         <InstitutionalNavigation />
       </div>

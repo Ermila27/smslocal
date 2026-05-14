@@ -9,8 +9,8 @@ import {
   getStudentWithGuardiansAction,
   updateStudentAction,
 } from '@/modules/student/actions/student.actions';
-import type { StudentWithGuardians } from '@/modules/student/types/student.types';
 import { studentValidation } from '@/modules/student/validation/student.schema';
+import { queryKeys } from '@/lib/query-keys';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Card } from '@/shared/components/ui/card';
@@ -19,7 +19,8 @@ import {
   LayoutGrid,
   Loader2,
   User,
-  ArrowLeft,
+  RefreshCw,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function EditStudentPage() {
@@ -28,15 +29,17 @@ export default function EditStudentPage() {
   const queryClient = useQueryClient();
   const studentId = params.id as string;
 
-  const { data: studentResult, isLoading } = useQuery({
-    queryKey: ['student', studentId],
-    queryFn: () => getStudentWithGuardiansAction(studentId),
+  const { data: student, isLoading, isError, refetch } = useQuery({
+    queryKey: queryKeys.academic.students.detail(studentId),
+    queryFn: async () => {
+      const res = await getStudentWithGuardiansAction(studentId);
+      if (!res.success || !res.data) {
+        throw new Error(res.error || 'Student not found');
+      }
+      return res.data;
+    },
     enabled: !!studentId,
   });
-
-  const student: StudentWithGuardians | null = studentResult?.success
-    ? (studentResult.data as StudentWithGuardians)
-    : null;
 
   const [formData, setFormData] = useState({
     first_name: '',
@@ -77,8 +80,8 @@ export default function EditStudentPage() {
     onSuccess: (result) => {
       if (result.success) {
         toast.success('Student updated successfully');
-        queryClient.invalidateQueries({ queryKey: ['student', studentId] });
-        router.push(`/admin/students/${studentId}/profile`);
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.students.detail(studentId) });
+        router.push(`/admin/academic/students/${studentId}/profile`);
       } else {
         toast.error(result.error || 'Failed to update student');
       }
@@ -107,42 +110,25 @@ export default function EditStudentPage() {
   };
 
   if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-full min-h-[400px]">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-      </div>
-    );
+    return <EditSkeleton />;
   }
 
-  if (!student) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full min-h-[400px]">
-        <p className="text-red-500 font-medium">Student not found</p>
-        <Link href="/admin/students">
-          <Button variant="outline" size="sm" className="mt-3">
-            Back to List
-          </Button>
-        </Link>
-      </div>
-    );
+  if (isError || !student) {
+    return <EditError studentId={studentId} onRetry={refetch} />;
   }
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 min-h-screen font-sans text-slate-900">
-      <div className="bg-white border-b px-6 py-3 flex items-center justify-between sticky top-0 z-10">
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 text-slate-500 text-sm">
-            <LayoutGrid className="h-4 w-4" />
-            <Link href="/admin/students" className="hover:text-slate-900">Admin</Link>
-            <ChevronRight className="h-3 w-3" />
-            <Link href="/admin/students" className="hover:text-slate-900">Students</Link>
-            <ChevronRight className="h-3 w-3" />
-            <Link href={`/admin/students/${studentId}/profile`} className="hover:text-slate-900">
-              {student.first_name} {student.father_name}
-            </Link>
-            <ChevronRight className="h-3 w-3" />
-            <span className="text-slate-900 font-semibold">Edit</span>
-          </div>
+    <div className="flex flex-col h-full bg-slate-50">
+      <div className="bg-white border-b border-slate-200 px-6 py-3 flex items-center justify-between sticky top-0 z-10">
+        <div className="flex items-center gap-2 text-slate-500 text-sm">
+          <LayoutGrid className="h-4 w-4" />
+          <Link href="/admin/academic/students" className="hover:text-slate-900">Students</Link>
+          <ChevronRight className="h-3 w-3" />
+          <Link href={`/admin/academic/students/${studentId}/profile`} className="hover:text-slate-900">
+            {student.first_name} {student.father_name}
+          </Link>
+          <ChevronRight className="h-3 w-3" />
+          <span className="text-slate-900 font-semibold">Edit</span>
         </div>
       </div>
 
@@ -239,7 +225,7 @@ export default function EditStudentPage() {
           </Card>
 
           <div className="flex justify-end gap-3">
-            <Link href={`/admin/students/${studentId}/profile`}>
+            <Link href={`/admin/academic/students/${studentId}/profile`}>
               <Button type="button" variant="outline">
                 Cancel
               </Button>
@@ -254,6 +240,80 @@ export default function EditStudentPage() {
             </Button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function EditSkeleton() {
+  return (
+    <div className="animate-pulse flex flex-col h-full bg-slate-50">
+      <div className="bg-white border-b border-slate-200 px-6 py-3">
+        <div className="h-4 w-48 bg-slate-200 rounded" />
+      </div>
+      <div className="flex-1 p-6 max-w-4xl mx-auto w-full">
+        <div className="rounded-xl border border-slate-200 bg-white p-6">
+          <div className="h-6 w-48 bg-slate-200 rounded mb-6" />
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <div className="h-3 w-24 bg-slate-200 rounded" />
+                  <div className="h-9 bg-slate-200 rounded-lg" />
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="space-y-2">
+                <div className="h-3 w-16 bg-slate-200 rounded" />
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="h-9 bg-slate-200 rounded-lg" />
+                  <div className="h-9 bg-slate-200 rounded-lg" />
+                </div>
+              </div>
+              {Array.from({ length: 2 }).map((_, i) => (
+                <div key={i} className="space-y-2">
+                  <div className="h-3 w-20 bg-slate-200 rounded" />
+                  <div className="h-9 bg-slate-200 rounded-lg" />
+                </div>
+              ))}
+            </div>
+            <div className="space-y-2">
+              <div className="h-3 w-16 bg-slate-200 rounded" />
+              <div className="h-9 bg-slate-200 rounded-lg" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-3 mt-6">
+            <div className="h-9 w-20 bg-slate-200 rounded-lg" />
+            <div className="h-9 w-28 bg-slate-200 rounded-lg" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EditError({ studentId, onRetry }: { studentId: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-col items-center justify-center py-20">
+      <div className="h-12 w-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center mb-4">
+        <AlertCircle className="h-6 w-6 text-red-500" />
+      </div>
+      <p className="text-sm font-semibold text-slate-900">Student not found</p>
+      <p className="text-xs text-slate-500 mt-1 mb-4">The student may not exist or you lack permissions.</p>
+      <div className="flex gap-3">
+        <Link href="/admin/academic/students">
+          <Button variant="outline" size="sm">
+            Back to List
+          </Button>
+        </Link>
+        <button
+          onClick={onRetry}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Retry
+        </button>
       </div>
     </div>
   );

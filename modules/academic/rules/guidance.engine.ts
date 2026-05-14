@@ -176,7 +176,7 @@
 //       title: "Register Students",
 //       message: "Add students to start operations.",
 //       label: "Add Students",
-//       path: "/admin/students/new",
+//       path: "/admin/academic/students/new",
 //     },
 //   },
 // ];

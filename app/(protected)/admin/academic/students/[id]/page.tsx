@@ -5,5 +5,5 @@ interface PageProps {
 }
 
 export default function StudentPage({ params }: PageProps) {
-  redirect(`/admin/students/${params.id}/profile`);
+  redirect(`/admin/academic/students/${params.id}/profile`);
 }

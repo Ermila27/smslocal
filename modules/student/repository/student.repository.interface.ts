@@ -1,5 +1,5 @@
 // modules/student/repository/student.repository.interface.ts
-import type { StudentRow, GuardianRow, GuardianWithPrimary } from '../types/student.types';
+import type { StudentRow, GuardianRow, GuardianWithPrimary, StudentListFilters, PaginatedStudentResult } from '../types/student.types';
 
 export interface IStudentRepository {
   generateStudentId(): Promise<string>;
@@ -39,6 +39,8 @@ export interface IStudentRepository {
     is_active?: boolean;
     gender?: 'Male' | 'Female';
   }): Promise<StudentRow[]>;
+
+  getPaginated(params: StudentListFilters): Promise<PaginatedStudentResult>;
 
 
   updateStudent(id: string, data: Partial<StudentRow>): Promise<StudentRow>;

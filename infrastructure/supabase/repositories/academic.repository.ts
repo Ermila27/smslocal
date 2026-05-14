@@ -160,7 +160,7 @@ export class AcademicRepository implements IAcademicRepository {
     const newId = result.data as string;
 
     if (dto.start_date || dto.end_date) {
-      const updates: Record<string, string> = {};
+      const updates: { start_date?: string; end_date?: string } = {};
       if (dto.start_date) updates.start_date = dto.start_date;
       if (dto.end_date) updates.end_date = dto.end_date;
 
@@ -327,7 +327,12 @@ export class AcademicRepository implements IAcademicRepository {
   ): Promise<Grade> {
     const supabase = await this.getClient();
 
-    const updates: Record<string, unknown> = {};
+    const updates: {
+      level_name?: string;
+      education_level?: string | null;
+      display_order?: number | null;
+      is_active?: boolean | null;
+    } = {};
     if (dto.level_name !== undefined) updates.level_name = dto.level_name;
     if (dto.education_level !== undefined) updates.education_level = dto.education_level;
     if (dto.display_order !== undefined) updates.display_order = dto.display_order;
@@ -457,7 +462,11 @@ export class AcademicRepository implements IAcademicRepository {
   ): Promise<Section> {
     const supabase = await this.getClient();
 
-    const updates: Record<string, unknown> = {};
+    const updates: {
+      label?: string;
+      max_capacity?: number | null;
+      is_active?: boolean | null;
+    } = {};
     if (dto.label !== undefined) updates.label = dto.label;
     if (dto.max_capacity !== undefined) updates.max_capacity = dto.max_capacity;
     if (dto.is_active !== undefined) updates.is_active = dto.is_active;

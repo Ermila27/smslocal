@@ -23,6 +23,14 @@ export const queryKeys = {
     sections: (gradeId: string, yearId?: string) => 
       yearId ? ['academic', 'sections', gradeId, yearId] as const : ['academic', 'sections', gradeId] as const,
     subjects: ['academic', 'subjects'] as const,
+    students: {
+      list: (params?: { page?: number; pageSize?: number; search?: string; gender?: string }) =>
+        ['academic', 'students', 'list', params] as const,
+      detail: (id: string) => ['academic', 'students', 'detail', id] as const,
+    },
+    schemes: {
+      detail: (id: string) => ['academic', 'schemes', 'detail', id] as const,
+    },
   },
 } as const;
 

@@ -1,12 +1,27 @@
 -- ============================================
--- MIGRATION: Fix seed_grade_level function
--- Replace incorrect version with correct version
+-- MIGRATION: Fix middle school education_level
+-- 
+-- The seed_grade_level function was storing
+-- "level": "primary" for Grades 6-8 in the
+-- 'middle', 'kg-to-8', and 'all' cases.
+-- This caused:
+--   1. Middle School grades to appear under
+--      the Primary card in the UI
+--   2. The Middle School Initialize button to
+--      always appear unseeded after refresh
 -- ============================================
 
--- Step 1: Drop the existing (wrong) function
+-- Step 1: Fix existing rows that were seeded
+-- with the wrong education_level
+UPDATE grades
+SET education_level = 'middle'
+WHERE level_name IN ('Grade 6', 'Grade 7', 'Grade 8')
+  AND education_level = 'primary';
+
+-- Step 2: Drop the existing function
 DROP FUNCTION IF EXISTS public.seed_grade_level(text, boolean);
 
--- Step 2: Create the correct function
+-- Step 3: Re-create with correct level values
 CREATE OR REPLACE FUNCTION public.seed_grade_level(
     p_level TEXT,
     p_dry_run BOOLEAN DEFAULT FALSE
@@ -59,9 +74,9 @@ BEGIN
         ]'::JSONB
         
         WHEN 'middle' THEN '[
-            {"name": "Grade 6", "level": "primary", "order": 9},
-            {"name": "Grade 7", "level": "primary", "order": 10},
-            {"name": "Grade 8", "level": "primary", "order": 11}
+            {"name": "Grade 6", "level": "middle", "order": 9},
+            {"name": "Grade 7", "level": "middle", "order": 10},
+            {"name": "Grade 8", "level": "middle", "order": 11}
         ]'::JSONB
         
         WHEN 'highschool' THEN '[
@@ -80,9 +95,9 @@ BEGIN
             {"name": "Grade 3", "level": "primary", "order": 6},
             {"name": "Grade 4", "level": "primary", "order": 7},
             {"name": "Grade 5", "level": "primary", "order": 8},
-            {"name": "Grade 6", "level": "primary", "order": 9},
-            {"name": "Grade 7", "level": "primary", "order": 10},
-            {"name": "Grade 8", "level": "primary", "order": 11}
+            {"name": "Grade 6", "level": "middle", "order": 9},
+            {"name": "Grade 7", "level": "middle", "order": 10},
+            {"name": "Grade 8", "level": "middle", "order": 11}
         ]'::JSONB
         
         WHEN 'all' THEN '[
@@ -94,9 +109,9 @@ BEGIN
             {"name": "Grade 3", "level": "primary", "order": 6},
             {"name": "Grade 4", "level": "primary", "order": 7},
             {"name": "Grade 5", "level": "primary", "order": 8},
-            {"name": "Grade 6", "level": "primary", "order": 9},
-            {"name": "Grade 7", "level": "primary", "order": 10},
-            {"name": "Grade 8", "level": "primary", "order": 11},
+            {"name": "Grade 6", "level": "middle", "order": 9},
+            {"name": "Grade 7", "level": "middle", "order": 10},
+            {"name": "Grade 8", "level": "middle", "order": 11},
             {"name": "Grade 9", "level": "highschool", "order": 12},
             {"name": "Grade 10", "level": "highschool", "order": 13},
             {"name": "Grade 11", "level": "highschool", "order": 14},
@@ -147,8 +162,8 @@ BEGIN
 END;
 $$;
 
--- Step 3: Grant execute permissions
+-- Step 4: Grant execute permissions
 GRANT EXECUTE ON FUNCTION public.seed_grade_level TO authenticated, service_role;
 
--- Step 4: Verify the function exists and works
-SELECT public.seed_grade_level('primary', true);
+-- Step 5: Verify the function works
+SELECT public.seed_grade_level('middle', true);

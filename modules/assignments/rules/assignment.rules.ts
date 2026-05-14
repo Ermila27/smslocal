@@ -22,7 +22,7 @@ export const AssignmentRules = {
     }
   },
 
-  ensureTermIsOpen(term: { status: string; is_locked: boolean | null } | null): void {
+  ensureTermIsOpen(term: { status: string | null; is_locked: boolean | null } | null): void {
     if (!term) {
       throw createError.notFound('Term not found.');
     }

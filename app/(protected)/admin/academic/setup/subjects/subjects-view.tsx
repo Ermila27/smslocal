@@ -1,7 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useTransition } from 'react';
-import Link from 'next/link';
+import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -17,445 +16,253 @@ import type { Subject } from '@/modules/academic/types/academic.types';
 import { queryKeys } from '@/lib/query-keys';
 import { Input } from '@/shared/components/ui/input';
 import {
-  BookOpen, Loader2, Plus, Globe, Atom, Calculator, Palette, Wrench, MoreHorizontal,
-  RefreshCw, Search, ChevronRight,
+  BookOpen, Loader2, Search, ArrowUpDown, RefreshCw, AlertCircle
 } from 'lucide-react';
-
-const CATEGORY_ICONS: Record<SubjectCategory, React.ComponentType<{ className?: string }>> = {
-  languages: Globe,
-  sciences: Atom,
-  mathematics: Calculator,
-  social_sciences: Globe,
-  arts: Palette,
-  technical: Wrench,
-  other: MoreHorizontal,
-};
-
-const CATEGORY_COLORS: Record<SubjectCategory, { bg: string; border: string; text: string }> = {
-  languages:       { bg: 'bg-blue-50', border: 'border-blue-100', text: 'text-blue-700' },
-  sciences:        { bg: 'bg-emerald-50', border: 'border-emerald-100', text: 'text-emerald-700' },
-  mathematics:     { bg: 'bg-purple-50', border: 'border-purple-100', text: 'text-purple-700' },
-  social_sciences: { bg: 'bg-amber-50', border: 'border-amber-100', text: 'text-amber-700' },
-  arts:            { bg: 'bg-pink-50', border: 'border-pink-100', text: 'text-pink-700' },
-  technical:       { bg: 'bg-orange-50', border: 'border-orange-100', text: 'text-orange-700' },
-  other:           { bg: 'bg-slate-50', border: 'border-slate-200', text: 'text-slate-700' },
-};
-
-function StatusBadge({ isActive }: { isActive: boolean | null }) {
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-      isActive 
-        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' 
-        : 'bg-slate-100 text-slate-500 border border-slate-200'
-    }`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-      {isActive ? 'Active' : 'Inactive'}
-    </span>
-  );
-}
-
-function CategoryHeader({ category, count }: { category: SubjectCategory; count: number }) {
-  const Icon = CATEGORY_ICONS[category];
-  const colors = CATEGORY_COLORS[category];
-  return (
-    <div className={`flex items-center gap-3 px-5 py-2.5 ${colors.bg} border-b`} style={{ borderColor: 'var(--color-border)' }}>
-      <div className={`h-7 w-7 rounded-lg flex items-center justify-center bg-white shadow-sm border ${colors.border}`}>
-        <Icon className={`h-3.5 w-3.5 ${colors.text}`} />
-      </div>
-      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-        {SUBJECT_CATEGORIES[category].label}
-      </h3>
-      <span className="text-[10px] font-semibold text-slate-500 bg-white/80 px-1.5 py-0.5 rounded-full">
-        {count}
-      </span>
-    </div>
-  );
-}
 
 export function SubjectsView() {
   const queryClient = useQueryClient();
-  const [newSubjectName, setNewSubjectName] = useState('');
-  const [newSubjectCode, setNewSubjectCode] = useState('');
-  const [newSubjectCategory, setNewSubjectCategory] = useState<SubjectCategory>('other');
-  const [isCore, setIsCore] = useState(false);
-  const [isSubmitting, startSubmit] = useTransition();
+  const [newSubject, setNewSubject] = useState({ name: '', code: '', category: 'other' as SubjectCategory, isCore: false });
   const [searchTerm, setSearchTerm] = useState('');
-  const [modal, setModal] = useState<{ open: boolean; subject: Subject | null }>({ open: false, subject: null });
-  const [createConfirmModal, setCreateConfirmModal] = useState({ 
-    open: false, name: '', code: '', category: 'other' as SubjectCategory, isCore: false 
-  });
+  const [selectedCategory, setSelectedCategory] = useState<SubjectCategory | 'all'>('all');
 
   const { data: subjects = [], isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.academic.subjects,
     queryFn: getAllSubjectsAction,
     select: (result) => (result.success && result.data ? (result.data as Subject[]) : []),
-    staleTime: 30 * 60 * 1000,
   });
 
   const filteredSubjects = useMemo(() => {
-    const term = searchTerm.toLowerCase();
-    return subjects.filter(s => 
-      s.name.toLowerCase().includes(term) || 
-      (s.code && s.code.toLowerCase().includes(term))
-    );
-  }, [subjects, searchTerm]);
+    return subjects.filter(s => {
+      const matchesSearch = s.name.toLowerCase().includes(searchTerm.toLowerCase()) || s.code?.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesCategory = selectedCategory === 'all' || s.category === selectedCategory;
+      return matchesSearch && matchesCategory;
+    });
+  }, [subjects, searchTerm, selectedCategory]);
 
-  const groupedSubjects = useMemo(() => {
-    return filteredSubjects.reduce((acc, s) => {
-      const cat = (s.category || 'other') as SubjectCategory;
-      if (!acc[cat]) acc[cat] = [];
-      acc[cat].push(s);
-      return acc;
-    }, {} as Record<SubjectCategory, Subject[]>);
-  }, [filteredSubjects]);
+  const hasNoSubjects = !isLoading && !isError && subjects.length === 0 && searchTerm === '' && selectedCategory === 'all';
+  const isFilteredEmpty = !isLoading && !isError && filteredSubjects.length === 0 && (searchTerm !== '' || selectedCategory !== 'all' || subjects.length > 0);
 
   const createMutation = useMutation({
     mutationFn: createSubjectAction,
     onSuccess: (res) => {
       if (res.success) {
-        toast.success('Subject created');
-        setNewSubjectName(''); 
-        setNewSubjectCode(''); 
-        setNewSubjectCategory('other'); 
-        setIsCore(false);
-        setCreateConfirmModal({ open: false, name: '', code: '', category: 'other', isCore: false });
+        toast.success('Subject registered successfully');
+        setNewSubject({ name: '', code: '', category: 'other', isCore: false });
         queryClient.invalidateQueries({ queryKey: queryKeys.academic.subjects });
       } else {
-        toast.error(res.error?.message || 'Failed to create');
+        toast.error(res.error?.message || 'Failed to create subject');
       }
     },
   });
 
   const toggleMutation = useMutation({
     mutationFn: toggleSubjectStatusAction,
-    onSuccess: (res) => {
-      if (res.success) {
-        toast.success('Status updated');
-        setModal({ open: false, subject: null });
-        queryClient.invalidateQueries({ queryKey: queryKeys.academic.subjects });
-      } else {
-        toast.error('Failed to update status');
-      }
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.academic.subjects }),
+    onError: () => toast.error('Failed to update subject status'),
   });
 
+  const skeletonRow = (
+    <div className="grid grid-cols-12 px-4 py-3 gap-2">
+      <div className="col-span-5 h-4 bg-slate-200 rounded animate-pulse" />
+      <div className="col-span-2 h-4 bg-slate-200 rounded animate-pulse" />
+      <div className="col-span-2 h-4 bg-slate-200 rounded animate-pulse" />
+      <div className="col-span-2 h-4 bg-slate-200 rounded animate-pulse" />
+      <div className="col-span-1 h-4 bg-slate-200 rounded animate-pulse" />
+    </div>
+  );
+
   return (
-    <div className="min-h-screen" style={{ backgroundColor: 'var(--color-background)' }}>
-      {/* Header */}
-      <div className="sticky top-12 z-20 border-b shadow-sm" style={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
-        <div className="px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl flex items-center justify-center" style={{ backgroundColor: 'var(--color-primary)' }}>
-              <BookOpen className="h-4 w-4 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold tracking-tight" style={{ color: 'var(--color-foreground)' }}>
-                Subject Registry
-              </h1>
-              <p className="text-[11px] font-medium" style={{ color: 'var(--color-sidebar-text)' }}>
-                Catalog of academic offerings
-              </p>
-            </div>
+    <div>
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white shadow-sm">
+            <BookOpen className="h-4 w-4 text-slate-600" />
           </div>
-          <button 
-            onClick={() => refetch()} 
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-            disabled={isLoading}
-          >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
-          </button>
+          <div>
+            <h1 className="text-sm font-semibold text-slate-900">Subject Registry</h1>
+            <p className="text-xs text-slate-500 font-normal">Manage institutional curriculum and academic codes.</p>
+          </div>
         </div>
+        <button 
+          onClick={() => refetch()}
+          disabled={isLoading}
+          className="inline-flex items-center gap-1.5 justify-center rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          <RefreshCw className={`h-3 w-3 ${isLoading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
       </div>
 
-      {/* Main Content */}
-      <div className="px-6 py-6 max-w-[1600px] mx-auto">
-        <div className="grid grid-cols-12 gap-6">
-          {/* Left Column - Create Form */}
-          <div className="col-span-12 lg:col-span-4">
-            <div className="rounded-xl border shadow-sm overflow-hidden" style={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
-              <div className="px-5 py-3 border-b flex items-center gap-2" style={{ backgroundColor: 'rgba(99, 102, 241, 0.02)', borderColor: 'var(--color-border)' }}>
-                <Plus className="h-4 w-4" style={{ color: 'var(--color-primary)' }} />
-                <h2 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-foreground)' }}>
-                  Register Subject
-                </h2>
-              </div>
-              
-              <form onSubmit={(e) => { 
-                e.preventDefault(); 
-                setCreateConfirmModal({ 
-                  open: true, 
-                  name: newSubjectName, 
-                  code: newSubjectCode, 
-                  category: newSubjectCategory, 
-                  isCore 
-                }); 
-              }} className="p-5 space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Name *</label>
-                  <Input 
-                    value={newSubjectName} 
-                    onChange={(e) => setNewSubjectName(e.target.value)} 
-                    placeholder="e.g., Mathematics" 
-                    className="h-9"
-                  />
-                </div>
-                
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Code</label>
-                  <Input 
-                    value={newSubjectCode} 
-                    onChange={(e) => setNewSubjectCode(e.target.value.toUpperCase())} 
-                    placeholder="MATH" 
-                    className="h-9 font-mono"
-                  />
-                </div>
-                
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Category</label>
-                  <select 
-                    value={newSubjectCategory} 
-                    onChange={(e) => setNewSubjectCategory(e.target.value as SubjectCategory)} 
-                    className="w-full h-9 px-3 border rounded-lg text-sm bg-white cursor-pointer"
-                    style={{ borderColor: 'var(--color-border)' }}
-                  >
-                    <option value="languages">Languages</option>
-                    <option value="sciences">Sciences</option>
-                    <option value="mathematics">Mathematics</option>
-                    <option value="social_sciences">Social Sciences</option>
-                    <option value="arts">Arts</option>
-                    <option value="technical">Technical</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-                
-                <label className="flex items-center gap-3 cursor-pointer p-2 rounded-lg hover:bg-slate-50">
-                  <input 
-                    type="checkbox" 
-                    checked={isCore} 
-                    onChange={(e) => setIsCore(e.target.checked)} 
-                    className="w-4 h-4 cursor-pointer"
-                    style={{ accentColor: 'var(--color-primary)' }}
-                  />
-                  <span className="text-sm font-medium" style={{ color: 'var(--color-foreground)' }}>
-                    Curriculum Core
-                  </span>
-                </label>
-                
-                <button 
-                  type="submit" 
-                  disabled={!newSubjectName.trim() || createMutation.isPending} 
-                  className="w-full mt-4 py-2.5 text-white text-sm font-semibold rounded-lg cursor-pointer disabled:opacity-50 transition-opacity"
-                  style={{ backgroundColor: 'var(--color-primary)' }}
-                  onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
-                  onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
-                >
-                  {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mx-auto" /> : 'Register Subject'}
-                </button>
-              </form>
-            </div>
+      {isError && (
+        <div className="mb-6 flex items-start gap-3 bg-red-50 border border-red-200 rounded-lg p-4">
+          <AlertCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-xs font-semibold text-red-800">Failed to load subjects</p>
+            <p className="text-xs text-red-600 mt-0.5">Please try refreshing the page.</p>
           </div>
+        </div>
+      )}
 
-          {/* Right Column - Subject List */}
-          <div className="col-span-12 lg:col-span-8">
-            <div className="rounded-xl border shadow-sm overflow-hidden flex flex-col" style={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
-              {/* Search Bar */}
-              <div className="px-5 py-3 border-b relative" style={{ borderColor: 'var(--color-border)' }}>
-                <Search className="absolute left-7 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
-                <input 
-                  type="text" 
-                  value={searchTerm} 
-                  onChange={(e) => setSearchTerm(e.target.value)} 
-                  placeholder="Search subjects..." 
-                  className="w-full pl-9 pr-3 py-2 text-sm border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
-                  style={{ borderColor: 'var(--color-border)' }}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        {/* Left Column: Form */}
+        <aside className="lg:col-span-3 space-y-6">
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-4">Register New</h2>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium mb-1.5 text-slate-700">Subject Name</label>
+                <Input 
+                  value={newSubject.name}
+                  onChange={e => setNewSubject({...newSubject, name: e.target.value})}
+                  placeholder="e.g. Advanced Physics" 
+                  className="h-8 text-sm border-slate-200 focus:ring-1 focus:ring-slate-950" 
                 />
               </div>
-
-              {/* Subject List - Fixed Height, Proper Scroll */}
-              <div className="divide-y" style={{ borderColor: 'var(--color-border)', maxHeight: 'calc(100vh - 280px)', overflowY: 'auto' }}>
-                {isLoading ? (
-                  <div className="p-6 space-y-3">
-                    {[1, 2, 3, 4].map(i => (
-                      <div key={i} className="h-16 bg-slate-100 rounded-lg animate-pulse" />
-                    ))}
-                  </div>
-                ) : Object.keys(SUBJECT_CATEGORIES).length > 0 ? (
-                  (Object.keys(SUBJECT_CATEGORIES) as SubjectCategory[]).map(cat => {
-                    const list = groupedSubjects[cat];
-                    if (!list?.length) return null;
-                    return (
-                      <div key={cat}>
-                        <CategoryHeader category={cat} count={list.length} />
-                        <div className="divide-y" style={{ borderColor: 'var(--color-border)' }}>
-                          {list.map(s => (
-                            <div 
-                              key={s.id} 
-                              className={`flex items-center justify-between px-5 py-3 hover:bg-slate-50 transition-colors ${!s.is_active ? 'opacity-60' : ''}`}
-                            >
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <span className={`text-sm font-semibold ${s.is_active ? 'text-slate-900' : 'text-slate-500 line-through'}`}>
-                                    {s.name}
-                                  </span>
-                                  {s.is_core && (
-                                    <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                      Core
-                                    </span>
-                                  )}
-                                </div>
-                                {s.code && (
-                                  <div className="mt-0.5 text-[10px] font-mono text-slate-400">
-                                    {s.code}
-                                  </div>
-                                )}
-                              </div>
-                              
-                              <div className="flex items-center gap-3 shrink-0">
-                                <StatusBadge isActive={s.is_active} />
-                                <button 
-                                  onClick={() => setModal({ open: true, subject: s })} 
-                                  className={`px-3 py-1.5 text-[10px] font-bold uppercase rounded-md cursor-pointer transition-colors ${
-                                    s.is_active 
-                                      ? 'text-slate-500 hover:bg-red-50 hover:text-red-600' 
-                                      : 'hover:bg-emerald-50'
-                                  }`}
-                                  style={!s.is_active ? { color: 'var(--color-primary)' } : {}}
-                                >
-                                  {s.is_active ? 'Deactivate' : 'Activate'}
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div className="flex flex-col items-center justify-center py-16 text-center">
-                    <div className="p-3 bg-slate-100 rounded-full mb-3">
-                      <BookOpen className="h-8 w-8 text-slate-300" />
-                    </div>
-                    <p className="text-sm text-slate-400 font-medium">No subjects found</p>
-                    <p className="text-xs text-slate-400 mt-1">Create your first subject to get started</p>
-                  </div>
-                )}
+              <div>
+                <label className="block text-xs font-medium mb-1.5 text-slate-700">Short Code</label>
+                <Input 
+                  value={newSubject.code}
+                  onChange={e => setNewSubject({...newSubject, code: e.target.value.toUpperCase()})}
+                  placeholder="PHY-101" 
+                  className="h-8 text-sm font-mono border-slate-200" 
+                />
               </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Toggle Status Modal */}
-      {modal.open && modal.subject && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setModal({ open: false, subject: null })}>
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4" onClick={e => e.stopPropagation()}>
-            <div className="flex items-start gap-3">
-              <div className={`p-2 rounded-lg ${modal.subject.is_active ? 'bg-amber-50' : 'bg-emerald-50'}`}>
-                {modal.subject.is_active ? (
-                  <svg className="h-5 w-5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                  </svg>
-                ) : (
-                  <svg className="h-5 w-5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                  </svg>
-                )}
+              <div>
+                <label className="block text-xs font-medium mb-1.5 text-slate-700">Classification</label>
+                <select 
+                  value={newSubject.category}
+                  onChange={e => setNewSubject({...newSubject, category: e.target.value as SubjectCategory})}
+                  className="w-full h-8 px-2 rounded-md border border-slate-200 bg-white text-xs focus:ring-1 focus:ring-slate-950"
+                >
+                  {Object.entries(SUBJECT_CATEGORIES).map(([val, {label}]) => (
+                    <option key={val} value={val}>{label}</option>
+                  ))}
+                </select>
               </div>
-              <div className="flex-1">
-                <h3 className="text-lg font-semibold text-slate-900">
-                  {modal.subject.is_active ? 'Deactivate Subject?' : 'Activate Subject?'}
-                </h3>
-                <p className="text-sm text-slate-500 mt-1">
-                  {modal.subject.is_active 
-                    ? `"${modal.subject.name}" will no longer be available for selection.`
-                    : `"${modal.subject.name}" will become available for assignment.`}
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-3 pt-2">
+              <label className="flex items-center gap-2 cursor-pointer group">
+                <input 
+                  type="checkbox" 
+                  checked={newSubject.isCore}
+                  onChange={e => setNewSubject({...newSubject, isCore: e.target.checked})}
+                  className="rounded border-slate-300 text-slate-900 focus:ring-slate-900" 
+                />
+                <span className="text-xs text-slate-600 group-hover:text-slate-900 transition-colors font-medium">Core Curriculum Subject</span>
+              </label>
               <button 
-                onClick={() => setModal({ open: false, subject: null })} 
-                className="flex-1 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                onClick={() => createMutation.mutate({ ...newSubject, is_core: newSubject.isCore })}
+                disabled={!newSubject.name || createMutation.isPending}
+                className="w-full h-9 rounded-md bg-slate-900 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 transition-all shadow-sm cursor-pointer"
               >
-                Cancel
-              </button>
-              <button 
-                onClick={() => toggleMutation.mutate(modal.subject!.id)} 
-                className={`flex-1 py-2 text-sm font-medium text-white rounded-lg transition-colors cursor-pointer ${
-                  modal.subject.is_active ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'
-                }`}
-              >
-                {toggleMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mx-auto" /> : 'Confirm'}
+                {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mx-auto" /> : 'Register Subject'}
               </button>
             </div>
           </div>
-        </div>
-      )}
+        </aside>
 
-      {/* Create Confirmation Modal */}
-      {createConfirmModal.open && (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4" onClick={() => setCreateConfirmModal(m => ({ ...m, open: false }))}>
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 space-y-4" onClick={e => e.stopPropagation()}>
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-lg" style={{ backgroundColor: 'rgba(99, 102, 241, 0.1)' }}>
-                <Plus className="h-5 w-5" style={{ color: 'var(--color-primary)' }} />
+        {/* Right Column: List */}
+        <section className="lg:col-span-9">
+          <div className="rounded-lg border border-slate-200 bg-white shadow-sm overflow-hidden">
+            {/* Table Controls */}
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/30 px-4 py-3">
+              <div className="relative flex-1 max-w-sm">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+                <input 
+                  type="text"
+                  placeholder="Filter subjects..."
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                  className="w-full bg-white pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-slate-400"
+                />
               </div>
-              <div className="flex-1">
-                <h3 className="text-lg font-semibold text-slate-900">Confirm Registration</h3>
-                <p className="text-sm text-slate-500 mt-1">Review the subject details before creating.</p>
+              <div className="flex items-center gap-2">
+                <select 
+                  value={selectedCategory}
+                  onChange={e => setSelectedCategory(e.target.value as SubjectCategory | 'all')}
+                  className="h-8 pl-2 pr-8 rounded-md border border-slate-200 bg-white text-xs font-medium text-slate-600 hover:border-slate-300 transition-colors"
+                >
+                  <option value="all">All Categories</option>
+                  {Object.entries(SUBJECT_CATEGORIES).map(([val, {label}]) => (
+                    <option key={val} value={val}>{label}</option>
+                  ))}
+                </select>
               </div>
             </div>
-            
-            <div className="p-4 bg-slate-50 rounded-lg space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Name:</span>
-                <span className="font-medium text-slate-900">{createConfirmModal.name}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Category:</span>
-                <span className="font-medium text-slate-900">
-                  {SUBJECT_CATEGORIES[createConfirmModal.category]?.label}
-                </span>
-              </div>
-              {createConfirmModal.code && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">Code:</span>
-                  <span className="font-mono font-medium text-slate-900">{createConfirmModal.code}</span>
+
+            {/* Table Header */}
+            <div className="grid grid-cols-12 px-4 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <div className="col-span-5 flex items-center gap-1">Subject <ArrowUpDown className="h-3 w-3" /></div>
+              <div className="col-span-2">Code</div>
+              <div className="col-span-2">Category</div>
+              <div className="col-span-2">Status</div>
+              <div className="col-span-1 text-right">Actions</div>
+            </div>
+
+            {/* Table Body */}
+            <div className="divide-y divide-slate-100">
+              {isLoading ? (
+                Array.from({ length: 5 }).map((_, i) => <div key={i}>{skeletonRow}</div>)
+              ) : hasNoSubjects ? (
+                <div className="py-20 text-center">
+                  <p className="text-sm font-semibold text-slate-900">No subjects registered</p>
+                  <p className="text-xs text-slate-400 mt-1">Use the form on the left to add your first subject.</p>
                 </div>
+              ) : isFilteredEmpty ? (
+                <div className="py-20 text-center">
+                  <p className="text-sm text-slate-400">No subjects match your current filters.</p>
+                </div>
+              ) : (
+                filteredSubjects.map(s => (
+                  <div key={s.id} className="grid grid-cols-12 px-4 py-3 text-sm items-center hover:bg-slate-50/50 transition-colors group">
+                    <div className="col-span-5 flex items-center gap-2">
+                      <span className={`font-medium ${s.is_active ? 'text-slate-900' : 'text-slate-400 line-through'}`}>
+                        {s.name}
+                      </span>
+                      {s.is_core && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded border border-slate-200 bg-slate-100 text-slate-600 font-medium">Core</span>
+                      )}
+                    </div>
+                    <div className="col-span-2 font-mono text-[11px] text-slate-500">{s.code || '—'}</div>
+                    <div className="col-span-2">
+                      <span className="capitalize text-xs text-slate-600">
+                        {s.category?.replace('_', ' ')}
+                      </span>
+                    </div>
+                    <div className="col-span-2">
+                      <div className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                        s.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-slate-100 text-slate-500 border-slate-200'
+                      }`}>
+                        <div className={`h-1 w-1 rounded-full ${s.is_active ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                        {s.is_active ? 'Active' : 'Archived'}
+                      </div>
+                    </div>
+                    <div className="col-span-1 text-right">
+                      <button 
+                        onClick={() => toggleMutation.mutate(s.id)}
+                        title={s.is_active ? 'Archive subject' : 'Activate subject'}
+                        className={`p-1.5 rounded-md border transition-all text-xs font-medium ${
+                          s.is_active 
+                            ? 'border-transparent text-slate-300 hover:border-slate-200 hover:text-slate-600' 
+                            : 'border-slate-200 text-slate-600 bg-white hover:bg-slate-50'
+                        } opacity-0 group-hover:opacity-100`}
+                      >
+                        {s.is_active ? 'Archive' : 'Activate'}
+                      </button>
+                    </div>
+                  </div>
+                ))
               )}
-              <div className="flex justify-between text-sm">
-                <span className="text-slate-500">Type:</span>
-                <span className="font-medium text-slate-900">
-                  {createConfirmModal.isCore ? 'Core Curriculum' : 'Elective'}
-                </span>
-              </div>
             </div>
             
-            <div className="flex gap-3 pt-2">
-              <button 
-                onClick={() => setCreateConfirmModal(m => ({ ...m, open: false }))} 
-                className="flex-1 py-2 text-sm font-medium text-slate-600 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button 
-                onClick={() => createMutation.mutate({ 
-                  name: createConfirmModal.name, 
-                  code: createConfirmModal.code || undefined, 
-                  category: createConfirmModal.category, 
-                  is_core: createConfirmModal.isCore 
-                })} 
-                className="flex-1 py-2 text-sm font-medium text-white rounded-lg transition-colors cursor-pointer"
-                style={{ backgroundColor: 'var(--color-primary)' }}
-                onMouseEnter={(e) => e.currentTarget.style.opacity = '0.9'}
-                onMouseLeave={(e) => e.currentTarget.style.opacity = '1'}
-              >
-                {createMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mx-auto" /> : 'Create Subject'}
-              </button>
-            </div>
+            {/* Footer / Count */}
+            {!isLoading && (
+              <div className="px-4 py-3 bg-slate-50/30 border-t border-slate-100 text-[11px] text-slate-500">
+                Showing {filteredSubjects.length} of {subjects.length} subjects
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        </section>
+      </div>
     </div>
   );
 }

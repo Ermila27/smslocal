@@ -22,7 +22,7 @@ export function resolveAccess(
   const level = permission[action];
 
   // 🚫 hard block
-  if (level === 'NONE' || level === 'BLOCKED') {
+  if (level === 'NONE') {
     return 'BLOCK';
   }
 
