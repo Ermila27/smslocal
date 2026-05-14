@@ -218,10 +218,6 @@ export interface TeacherAssignment {
 
   academic_year_label: string;
 
-  term_id: string;
-
-  term_name: string;
-
   section_id: string;
 
   section_label: string;
@@ -235,6 +231,12 @@ export interface TeacherAssignment {
   subject_name: string;
 
   subject_code: string | null;
+
+  is_active: boolean;
+
+  assigned_at: string | null;
+
+  ended_at: string | null;
 }
 
 /* -------------------------------------------------------------------------- */

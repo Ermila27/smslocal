@@ -13,7 +13,6 @@ import type {
   SectionTeachingOverview,
 } from '../types';
 
-
 import type { ITeachingAssignmentRepository } from '../repository/assignment.repository.interface';
 
 import type { IAcademicRepository } from '@/modules/academic/repository/academic.repository.interface';
@@ -30,8 +29,18 @@ export class TeachingAssignmentService {
   ) {}
 
   /* -------------------------------------------------------------------------- */
-  /*                              ASSIGN TEACHER                                */
+  /*                            CREATE ASSIGNMENT                               */
   /* -------------------------------------------------------------------------- */
+  /*
+    PURPOSE:
+    Create the FIRST active teacher assignment
+    for a section subject.
+
+    IMPORTANT:
+    - Never overwrites old assignments
+    - Creates operational teaching ownership
+    - Only ONE active assignment allowed
+  */
 
   async assignTeacher(
     payload: CreateTeachingAssignmentDto
@@ -40,29 +49,13 @@ export class TeachingAssignmentService {
       assignmentValidation.createAssignment.parse(payload);
 
     /* ---------------------------------------------------------------------- */
-    /*                                TERM                                    */
-    /* ---------------------------------------------------------------------- */
-
-    const term = await this.academicRepository.getTermById(
-      validated.term_id
-    );
-
-    if (!term) {
-      throw createError.notFound('Term not found.');
-    }
-
-    AssignmentRules.ensureTermIsOpen({
-      status: term.status,
-      is_locked: term.is_locked,
-    });
-
-    /* ---------------------------------------------------------------------- */
     /*                               SECTION                                  */
     /* ---------------------------------------------------------------------- */
 
-    const section = await this.academicRepository.getSectionById(
-      validated.section_id
-    );
+    const section =
+      await this.academicRepository.getSectionById(
+        validated.section_id
+      );
 
     if (!section) {
       throw createError.notFound('Section not found.');
@@ -73,7 +66,7 @@ export class TeachingAssignmentService {
     );
 
     /* ---------------------------------------------------------------------- */
-    /*                           GRADE SUBJECT                                */
+    /*                          CURRICULUM MAPPING                            */
     /* ---------------------------------------------------------------------- */
 
     const gradeSubject =
@@ -83,7 +76,7 @@ export class TeachingAssignmentService {
 
     if (!gradeSubject) {
       throw createError.notFound(
-        'Grade subject mapping not found.'
+        'Curriculum mapping not found.'
       );
     }
 
@@ -97,12 +90,11 @@ export class TeachingAssignmentService {
     );
 
     /* ---------------------------------------------------------------------- */
-    /*                        ACADEMIC YEAR INTEGRITY                         */
+    /*                       SAME ACADEMIC YEAR                               */
     /* ---------------------------------------------------------------------- */
 
     AssignmentRules.ensureSameAcademicYear(
       section.academic_year_id,
-      term.academic_year_id,
       gradeSubject.academic_year_id
     );
 
@@ -110,59 +102,172 @@ export class TeachingAssignmentService {
     /*                                STAFF                                   */
     /* ---------------------------------------------------------------------- */
 
-    const staff = await this.staffRepository.findById(
-      validated.staff_id
-    );
+    const teacher =
+      await this.staffRepository.findById(
+        validated.staff_id
+      );
 
-    if (!staff) {
+    if (!teacher) {
       throw createError.notFound(
         'Teacher not found.'
       );
     }
 
     AssignmentRules.ensureStaffIsActive(
-      staff.is_active
+      teacher.is_active
     );
 
     AssignmentRules.ensureStaffIsTeacher(
-      staff.role
+      teacher.role
     );
 
     /* ---------------------------------------------------------------------- */
-    /*                          DUPLICATE CHECK                               */
+    /*                     ACTIVE ASSIGNMENT CHECK                            */
     /* ---------------------------------------------------------------------- */
 
-    const exists = await this.repository.exists({
-      grade_subject_id: validated.grade_subject_id,
-      section_id: validated.section_id,
-      term_id: validated.term_id,
-    });
+    const existingActiveAssignment =
+      await this.repository.findActiveAssignment({
+        section_id: validated.section_id,
+        grade_subject_id:
+          validated.grade_subject_id,
+      });
 
-    AssignmentRules.preventDuplicateAssignment(exists);
+    AssignmentRules.preventDuplicateActiveAssignment(
+      !!existingActiveAssignment
+    );
 
     /* ---------------------------------------------------------------------- */
     /*                               CREATE                                   */
     /* ---------------------------------------------------------------------- */
 
     return this.repository.create({
-      grade_subject_id: validated.grade_subject_id,
       section_id: validated.section_id,
-      term_id: validated.term_id,
+
+      grade_subject_id:
+        validated.grade_subject_id,
+
       staff_id: validated.staff_id,
+
       created_by: validated.created_by,
     });
   }
 
   /* -------------------------------------------------------------------------- */
-  /*                             REASSIGN TEACHER                               */
+  /*                           REPLACE TEACHER                                  */
   /* -------------------------------------------------------------------------- */
+  /*
+    PURPOSE:
+    Replace teacher WITHOUT destroying history.
 
-  async reassignTeacher(
+    IMPORTANT:
+    NEVER updates old assignment staff_id.
+
+    FLOW:
+    1. deactivate old assignment
+    2. create new assignment
+
+    RESULT:
+    Historical marks remain correctly attached
+    to previous teacher assignment.
+  */
+
+  async replaceTeacher(
     assignmentId: string,
-    newStaffId: string
+    newTeacherId: string,
+    replacedBy?: string
   ): Promise<TeachingAssignmentRow> {
+    /* ---------------------------------------------------------------------- */
+    /*                        EXISTING ASSIGNMENT                             */
+    /* ---------------------------------------------------------------------- */
+
+    const currentAssignment =
+      await this.repository.findById(
+        assignmentId
+      );
+
+    if (!currentAssignment) {
+      throw createError.notFound(
+        'Teaching assignment not found.'
+      );
+    }
+
+    AssignmentRules.ensureAssignmentIsActive(
+      currentAssignment.is_active
+    );
+
+    /* ---------------------------------------------------------------------- */
+    /*                              NEW TEACHER                               */
+    /* ---------------------------------------------------------------------- */
+
+    const newTeacher =
+      await this.staffRepository.findById(
+        newTeacherId
+      );
+
+    if (!newTeacher) {
+      throw createError.notFound(
+        'New teacher not found.'
+      );
+    }
+
+    AssignmentRules.ensureStaffIsActive(
+      newTeacher.is_active
+    );
+
+    AssignmentRules.ensureStaffIsTeacher(
+      newTeacher.role
+    );
+
+    AssignmentRules.preventSelfReplacement(
+      currentAssignment.staff_id,
+      newTeacherId
+    );
+
+    /* ---------------------------------------------------------------------- */
+    /*                     CLOSE CURRENT ASSIGNMENT                           */
+    /* ---------------------------------------------------------------------- */
+
+    await this.repository.deactivateAssignment(
+      assignmentId
+    );
+
+    /* ---------------------------------------------------------------------- */
+    /*                       CREATE NEW ASSIGNMENT                            */
+    /* ---------------------------------------------------------------------- */
+
+    return this.repository.create({
+      section_id:
+        currentAssignment.section_id,
+
+      grade_subject_id:
+        currentAssignment.grade_subject_id,
+
+      staff_id: newTeacherId,
+
+      created_by: replacedBy ?? null,
+    });
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*                        DEACTIVATE ASSIGNMENT                               */
+  /* -------------------------------------------------------------------------- */
+  /*
+    PURPOSE:
+    Stop teaching assignment without replacement.
+
+    EXAMPLE:
+    - teacher resigned
+    - awaiting replacement
+    - temporary operational pause
+  */
+
+  async deactivateAssignment(
+    assignmentId: string
+  ): Promise<void> {
     const assignment =
-      await this.repository.findById(assignmentId);
+      await this.repository.findById(
+        assignmentId
+      );
 
     if (!assignment) {
       throw createError.notFound(
@@ -170,184 +275,137 @@ export class TeachingAssignmentService {
       );
     }
 
-    const staff =
-      await this.staffRepository.findById(newStaffId);
+    AssignmentRules.ensureAssignmentIsActive(
+      assignment.is_active
+    );
 
-    if (!staff) {
+    await this.repository.deactivateAssignment(
+      assignmentId
+    );
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*                        SECTION ASSIGNMENTS                                 */
+  /* -------------------------------------------------------------------------- */
+  /*
+    PURPOSE:
+    Get CURRENT ACTIVE assignments
+    for a section.
+  */
+
+  async getSectionAssignments(
+    sectionId: string
+  ): Promise<TeachingAssignmentDetails[]> {
+    return this.repository.getAssignmentsBySection(
+      sectionId
+    );
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*                         TEACHER ASSIGNMENTS                                */
+  /* -------------------------------------------------------------------------- */
+  /*
+    PURPOSE:
+    Get ACTIVE teaching load
+    for a teacher.
+  */
+
+  async getTeacherAssignments(
+    teacherId: string
+  ): Promise<TeachingAssignmentDetails[]> {
+    return this.repository.getAssignmentsByTeacher(
+      teacherId
+    );
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*                    SECTION TEACHING OVERVIEW                               */
+  /* -------------------------------------------------------------------------- */
+  /*
+    PURPOSE:
+    Operational section dashboard.
+
+    Shows:
+    - assigned subjects
+    - missing teachers
+    - teaching coverage
+  */
+
+  async getSectionTeachingOverview(
+    sectionId: string
+  ): Promise<SectionTeachingOverview> {
+    /* ---------------------------------------------------------------------- */
+    /*                               SECTION                                  */
+    /* ---------------------------------------------------------------------- */
+
+    const section =
+      await this.academicRepository.getSectionById(
+        sectionId
+      );
+
+    if (!section) {
       throw createError.notFound(
-        'Teacher not found.'
+        'Section not found.'
       );
     }
 
-    AssignmentRules.ensureStaffIsActive(
-      staff.is_active
-    );
+    /* ---------------------------------------------------------------------- */
+    /*                                GRADE                                   */
+    /* ---------------------------------------------------------------------- */
 
-    AssignmentRules.ensureStaffIsTeacher(
-      staff.role
-    );
+    const grade =
+      await this.academicRepository.getGradeById(
+        section.grade_id
+      );
 
-    return this.repository.updateTeacher(
-      assignmentId,
-      newStaffId
-    );
+    if (!grade) {
+      throw createError.notFound(
+        'Grade not found.'
+      );
+    }
+
+    /* ---------------------------------------------------------------------- */
+    /*                             OVERVIEW ROWS                              */
+    /* ---------------------------------------------------------------------- */
+
+    const rows =
+      await this.repository.getSectionTeachingRows(
+        sectionId
+      );
+
+    const assignedRows =
+      rows.filter(
+        (row) => row.status === 'assigned'
+      );
+
+    return {
+      section: {
+        id: section.id,
+        label: section.label,
+      },
+
+      grade: {
+        id: grade.id,
+        level_name: grade.level_name,
+      },
+
+      stats: {
+        total_subjects: rows.length,
+
+        assigned_subjects:
+          assignedRows.length,
+
+        missing_subjects:
+          rows.length - assignedRows.length,
+
+        teachers_count: new Set(
+          assignedRows
+            .map((row) => row.teacher_id)
+            .filter(Boolean)
+        ).size,
+      },
+
+      assignments: rows,
+    };
   }
-
-  /* -------------------------------------------------------------------------- */
-  /*                         SECTION ASSIGNMENTS                                */
-  /* -------------------------------------------------------------------------- */
-
-  async getSectionAssignments(
-    sectionId: string,
-    termId: string
-  ): Promise<TeachingAssignmentDetails[]> {
-    return this.repository.getAssignmentsBySection(
-      sectionId,
-      termId
-    );
-  }
-
-
-
-  /* -------------------------------------------------------------------------- */
-/*                         TEACHER ASSIGNMENTS                                */
-/* -------------------------------------------------------------------------- */
-
-async getTeacherAssignments(
-  staffId: string,
-  termId: string
-): Promise<TeachingAssignmentDetails[]> {
-  return this.repository.getAssignmentsByTeacher(
-    staffId,
-    termId
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*                      SECTION TEACHING OVERVIEW                             */
-/* -------------------------------------------------------------------------- */
-
-async getSectionTeachingOverview(
-  sectionId: string,
-  termId: string
-): Promise<SectionTeachingOverview> {
-  const section =
-    await this.academicRepository.getSectionById(sectionId);
-
-  if (!section) {
-    throw createError.notFound('Section not found.');
-  }
-
-  const term =
-    await this.academicRepository.getTermById(termId);
-
-  if (!term) {
-    throw createError.notFound('Term not found.');
-  }
-
-  const grade =
-    await this.academicRepository.getGradeById(section.grade_id);
-
-  if (!grade) {
-    throw createError.notFound('Grade not found.');
-  }
-
-  const rows =
-    await this.repository.getSectionTeachingRows(
-      sectionId,
-      termId
-    );
-
-  const assignedRows =
-    rows.filter((r) => r.status === 'assigned');
-
-  return {
-    section: {
-      id: section.id,
-      label: section.label,
-    },
-
-    grade: {
-      id: grade.id,
-      level_name: grade.level_name,
-    },
-
-    term: {
-      id: term.id,
-      name: `Term ${term.term_number}`,
-      status: term.status,
-      assignable: term.status !== 'closed' && term.is_locked !== true,
-    },
-
-    stats: {
-      total_subjects: rows.length,
-
-      assigned_subjects: assignedRows.length,
-
-      missing_subjects:
-        rows.length - assignedRows.length,
-
-      teachers_count: new Set(
-        assignedRows
-          .map((r) => r.teacher_id)
-          .filter(Boolean)
-      ).size,
-    },
-
-    assignments: rows,
-  };
-}
-
-async getSectionTeachingOverviewForCurrentTerm(
-  sectionId: string
-): Promise<SectionTeachingOverview> {
-  const section =
-    await this.academicRepository.getSectionById(sectionId);
-
-  if (!section) {
-    throw createError.notFound('Section not found.');
-  }
-
-  const terms =
-    await this.academicRepository.getTermsByAcademicYear(
-      section.academic_year_id
-    );
-
-  if (terms.length === 0) {
-    throw createError.businessRule(
-      'No terms exist for this academic year. Create a term before assigning teachers.'
-    );
-  }
-
-  const unlockedActive = terms.find(
-    (term) =>
-      term.status === 'active' &&
-      term.is_locked !== true
-  );
-
-  const unlockedUpcoming = terms.find(
-    (term) =>
-      term.status === 'upcoming' &&
-      term.is_locked !== true
-  );
-
-  const bestTerm =
-    unlockedActive ?? unlockedUpcoming ?? terms[0];
-
-  const assignable =
-    bestTerm === unlockedActive || bestTerm === unlockedUpcoming;
-
-  const overview = await this.getSectionTeachingOverview(
-    sectionId,
-    bestTerm.id
-  );
-
-  return {
-    ...overview,
-    term: {
-      ...overview.term,
-      assignable,
-    },
-  };
-}
 }

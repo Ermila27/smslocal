@@ -1,6 +1,6 @@
 import {
-  getSectionTeachingOverviewForCurrentTermAction,
-  getTeacherOptionsForTermAction,
+  getSectionTeachingOverviewAction,
+  getTeacherOptionsAction,
 } from '@/modules/assignments/actions/assignment.actions';
 import type { TeacherOption } from '@/modules/assignments/types';
 
@@ -60,7 +60,7 @@ export default async function OperationsTeachingAssignmentPage(
   }
 
   const overviewResult =
-    await getSectionTeachingOverviewForCurrentTermAction(
+    await getSectionTeachingOverviewAction(
       params.sectionId
     );
 
@@ -73,9 +73,7 @@ export default async function OperationsTeachingAssignmentPage(
               Teaching Assignments
             </h2>
             <p className="text-sm text-slate-500 mt-2">
-              {overviewResult.error?.code === 'NOT_FOUND'
-                ? 'This section does not have any active terms configured. Please ensure the academic year has at least one active term.'
-                : overviewResult.error?.message || 'Unable to load teaching assignments at this time.'}
+              {overviewResult.error?.message || 'Unable to load teaching assignments at this time.'}
             </p>
           </div>
         </div>
@@ -83,9 +81,7 @@ export default async function OperationsTeachingAssignmentPage(
     );
   }
 
-  const teacherOptionsResult = await getTeacherOptionsForTermAction(
-    overviewResult.data.term.id
-  );
+  const teacherOptionsResult = await getTeacherOptionsAction();
 
   return (
     <TeachingAssignmentClient

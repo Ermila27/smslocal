@@ -220,8 +220,8 @@ export default function StaffDetailPage() {
                     <th className="px-5 py-3 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Subject</th>
                     <th className="px-5 py-3 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Grade</th>
                     <th className="px-5 py-3 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Section</th>
-                    <th className="px-5 py-3 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Term</th>
-                    <th className="px-5 py-3 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Academic Year</th>
+                    <th className="px-5 py-3 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Assigned</th>
+                    <th className="px-5 py-3 text-left text-[10px] font-bold text-slate-500 uppercase tracking-wider">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -235,8 +235,8 @@ export default function StaffDetailPage() {
                       </td>
                       <td className="px-5 py-4 text-sm text-slate-700">{assignment.grade_name}</td>
                       <td className="px-5 py-4 text-sm text-slate-700">{assignment.section_label}</td>
-                      <td className="px-5 py-4 text-sm text-slate-700">{assignment.term_name}</td>
-                      <td className="px-5 py-4 text-sm text-slate-700">{assignment.academic_year_label}</td>
+                      <td className="px-5 py-4 text-sm text-slate-700">{assignment.assigned_at ? new Date(assignment.assigned_at).toLocaleDateString() : '-'}</td>
+                      <td className="px-5 py-4 text-sm text-slate-700">{assignment.is_active ? 'Active' : 'Ended'}</td>
                     </tr>
                   ))}
                 </tbody>

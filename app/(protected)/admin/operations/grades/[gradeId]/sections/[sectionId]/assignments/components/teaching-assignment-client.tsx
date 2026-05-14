@@ -44,7 +44,6 @@ export function TeachingAssignmentClient({
         staff_id: teacherId,
         grade_subject_id: assigningRow.grade_subject_id,
         section_id: overview.section.id,
-        term_id: overview.term.id,
       });
 
       if (!result.success) {
@@ -91,26 +90,18 @@ export function TeachingAssignmentClient({
 
   return (
     <div className="space-y-6">
-      {!overview.term.assignable && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          This term is not active — teacher assignments are view-only.
-        </div>
-      )}
-
       <section className="border-b bg-white px-1 pb-5">
         <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="text-sm font-medium text-slate-500">
               {overview.grade.level_name} / Section{' '}
-              {overview.section.label} / {overview.term.name}
+              {overview.section.label}
             </p>
             <h1 className="mt-1 text-2xl font-semibold text-slate-950">
               Teaching Assignments
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-slate-600">
-              {overview.term.assignable
-                ? 'Assign official subject teachers for this section and term. Changes are confirmed before they are applied.'
-                : 'View subject teacher assignments for this section.'}
+              Assign official subject teachers for this section.
             </p>
           </div>
         </div>
@@ -160,7 +151,7 @@ export function TeachingAssignmentClient({
                           )
                         : undefined
                     }
-                    disabled={!overview.term.assignable || isPending}
+                    disabled={isPending}
                     onAssign={() => setAssigningRow(row)}
                     onChange={() => setChangingRow(row)}
                   />

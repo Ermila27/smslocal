@@ -1,5 +1,3 @@
-// modules/assignments/actions/assignment.actions.ts
-
 'use server';
 
 import { handleError } from '@/core/errors';
@@ -8,7 +6,6 @@ import type { ActionResult } from '@/core/types/action-result.types';
 
 import {
   CreateTeachingAssignmentDto,
-  ReassignTeacherDto,
   SectionTeachingOverview,
   TeachingAssignmentDetails,
   TeachingAssignmentRow,
@@ -22,10 +19,6 @@ import { TeachingAssignmentRepository } from '@/infrastructure/supabase/reposito
 import { AcademicRepository } from '@/infrastructure/supabase/repositories/academic.repository';
 
 import { StaffRepository } from '@/infrastructure/supabase/repositories/staff.repository';
-
-/* -------------------------------------------------------------------------- */
-/*                                DEPENDENCIES                                */
-/* -------------------------------------------------------------------------- */
 
 const assignmentRepository =
   new TeachingAssignmentRepository();
@@ -42,10 +35,6 @@ const service =
     academicRepository,
     staffRepository
   );
-
-/* -------------------------------------------------------------------------- */
-/*                             ASSIGN TEACHER                                 */
-/* -------------------------------------------------------------------------- */
 
 export async function assignTeacherAction(
   payload: CreateTeachingAssignmentDto
@@ -67,16 +56,15 @@ export async function assignTeacherAction(
   }
 }
 
-/* -------------------------------------------------------------------------- */
-/*                            REASSIGN TEACHER                                */
-/* -------------------------------------------------------------------------- */
-
 export async function reassignTeacherAction(
-  payload: ReassignTeacherDto
+  payload: {
+    assignment_id: string;
+    new_staff_id: string;
+  }
 ): Promise<ActionResult<TeachingAssignmentRow>> {
   try {
     const result =
-      await service.reassignTeacher(
+      await service.replaceTeacher(
         payload.assignment_id,
         payload.new_staff_id
       );
@@ -94,93 +82,12 @@ export async function reassignTeacherAction(
   }
 }
 
-/* -------------------------------------------------------------------------- */
-/*                        SECTION ASSIGNMENTS                                 */
-/* -------------------------------------------------------------------------- */
-
 export async function getSectionAssignmentsAction(
-  sectionId: string,
-  termId: string
+  sectionId: string
 ): Promise<ActionResult<TeachingAssignmentDetails[]>> {
   try {
     const result =
       await service.getSectionAssignments(
-        sectionId,
-        termId
-      );
-
-    return {
-      success: true,
-      data: result,
-    };
-  } catch (error) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/*                         TEACHER ASSIGNMENTS                                */
-/* -------------------------------------------------------------------------- */
-
-export async function getTeacherAssignmentsAction(
-  staffId: string,
-  termId: string
-): Promise<ActionResult<TeachingAssignmentDetails[]>> {
-  try {
-    const result =
-      await service.getTeacherAssignments(
-        staffId,
-        termId
-      );
-
-    return {
-      success: true,
-      data: result,
-    };
-  } catch (error) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/*                      SECTION TEACHING OVERVIEW                             */
-/* -------------------------------------------------------------------------- */
-
-export async function getSectionTeachingOverviewAction(
-  sectionId: string,
-  termId: string
-): Promise<ActionResult<SectionTeachingOverview>> {
-  try {
-    const result =
-      await service.getSectionTeachingOverview(
-        sectionId,
-        termId
-      );
-
-    return {
-      success: true,
-      data: result,
-    };
-  } catch (error) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-export async function getSectionTeachingOverviewForCurrentTermAction(
-  sectionId: string
-): Promise<ActionResult<SectionTeachingOverview>> {
-  try {
-    const result =
-      await service.getSectionTeachingOverviewForCurrentTerm(
         sectionId
       );
 
@@ -196,9 +103,49 @@ export async function getSectionTeachingOverviewForCurrentTermAction(
   }
 }
 
-export async function getTeacherOptionsForTermAction(
-  termId: string
-): Promise<ActionResult<TeacherOption[]>> {
+export async function getTeacherAssignmentsAction(
+  staffId: string
+): Promise<ActionResult<TeachingAssignmentDetails[]>> {
+  try {
+    const result =
+      await service.getTeacherAssignments(
+        staffId
+      );
+
+    return {
+      success: true,
+      data: result,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: handleError(error),
+    };
+  }
+}
+
+export async function getSectionTeachingOverviewAction(
+  sectionId: string
+): Promise<ActionResult<SectionTeachingOverview>> {
+  try {
+    const result =
+      await service.getSectionTeachingOverview(
+        sectionId
+      );
+
+    return {
+      success: true,
+      data: result,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: handleError(error),
+    };
+  }
+}
+
+export async function getTeacherOptionsAction(): Promise<ActionResult<TeacherOption[]>> {
   try {
     const staff = await staffRepository.getAll('teacher');
 
@@ -206,10 +153,10 @@ export async function getTeacherOptionsForTermAction(
       (teacher) => teacher.is_active !== false
     );
 
-    const options = await Promise.all(
+    const options: TeacherOption[] = await Promise.all(
       activeTeachers.map(async (teacher) => ({
         id: teacher.id,
-        staff_id_string: teacher.staff_id_string,
+        staff_id_string: teacher.staff_id_string ?? '',
         name: [
           teacher.first_name,
           teacher.middle_name,
@@ -219,8 +166,7 @@ export async function getTeacherOptionsForTermAction(
           .join(' '),
         workload_count:
           await assignmentRepository.countTeacherAssignments(
-            teacher.id,
-            termId
+            teacher.id
           ),
       }))
     );

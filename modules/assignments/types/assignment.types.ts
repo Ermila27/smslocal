@@ -1,7 +1,6 @@
 // modules/assignments/types/assignment.types.ts
 
 import type { Database } from '@/infrastructure/supabase/autoDbTypes';
-import type { ActionResult } from '@/core/types/action-result.types';
 
 /* -------------------------------------------------------------------------- */
 /*                                 ENTITIES                                   */
@@ -21,15 +20,7 @@ export interface CreateTeachingAssignmentDto {
 
   section_id: string;
 
-  term_id: string;
-
   created_by?: string | null;
-}
-
-export interface ReassignTeacherDto {
-  assignment_id: string;
-
-  new_staff_id: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -40,8 +31,6 @@ export interface TeachingAssignmentLookupParams {
   grade_subject_id: string;
 
   section_id: string;
-
-  term_id: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -69,12 +58,20 @@ export interface TeachingAssignmentDetails {
 
   section_label: string;
 
-  term_id: string;
+  is_active: boolean;
 
-  term_name: string;
+  assigned_at: string | null;
+
+  ended_at: string | null;
 
   created_at: string | null;
+
+  updated_at: string | null;
 }
+
+/* -------------------------------------------------------------------------- */
+/*                            TEACHER SELECTION                               */
+/* -------------------------------------------------------------------------- */
 
 export interface TeacherOption {
   id: string;
@@ -87,7 +84,8 @@ export interface TeacherOption {
 }
 
 /* -------------------------------------------------------------------------- */
-/*                         SECTION ASSIGNMENT VIEW                            */
+/*                         SECTION ASSIGNMENT VIEW   
+Show me all subjects in Grade 9 and their teacher status                         */
 /* -------------------------------------------------------------------------- */
 
 export interface SectionTeachingAssignmentRow {
@@ -105,10 +103,16 @@ export interface SectionTeachingAssignmentRow {
 
   teacher_name: string | null;
 
+  teacher_staff_id: string | null;
+
   workload_count: number;
+
+  is_active: boolean;
 
   status: 'assigned' | 'missing';
 }
+
+
 
 export interface SectionTeachingOverview {
   section: {
@@ -121,16 +125,6 @@ export interface SectionTeachingOverview {
     id: string;
 
     level_name: string;
-  };
-
-  term: {
-    id: string;
-
-    name: string;
-
-    status: string | null;
-
-    assignable: boolean;
   };
 
   stats: {
@@ -146,6 +140,8 @@ export interface SectionTeachingOverview {
   assignments: SectionTeachingAssignmentRow[];
 }
 
+
+
 /* -------------------------------------------------------------------------- */
 /*                             TEACHER ANALYTICS                              */
 /* -------------------------------------------------------------------------- */
@@ -158,21 +154,3 @@ export interface TeacherTeachingLoad {
   subjects_count: number;
 }
 
-/* -------------------------------------------------------------------------- */
-/*                              ACTION RESULTS                                */
-/* -------------------------------------------------------------------------- */
-
-export type CreateTeachingAssignmentResult =
-  ActionResult<TeachingAssignmentRow>;
-
-export type ReassignTeacherResult =
-  ActionResult<TeachingAssignmentRow>;
-
-export type TeachingAssignmentsResult =
-  ActionResult<TeachingAssignmentDetails[]>;
-
-export type TeachingAssignmentDetailsResult =
-  ActionResult<TeachingAssignmentDetails>;
-
-export type SectionTeachingOverviewResult =
-  ActionResult<SectionTeachingOverview>;

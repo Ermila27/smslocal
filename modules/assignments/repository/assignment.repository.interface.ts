@@ -5,65 +5,131 @@ import type {
   TeachingAssignmentDetails,
   TeachingAssignmentRow,
   SectionTeachingAssignmentRow,
-  TeachingAssignmentLookupParams
 } from '../types';
 
 export interface ITeachingAssignmentRepository {
   /* ---------------------------------------------------------------------- */
-  /*                              Entity Writes                             */
+  /*                              ENTITY WRITES                             */
   /* ---------------------------------------------------------------------- */
 
+  /*
+    Create NEW assignment row.
+
+    Used for:
+    - initial assignment
+    - teacher replacement
+  */
   create(
     data: CreateTeachingAssignmentDto
   ): Promise<TeachingAssignmentRow>;
 
-  updateTeacher(
-    assignmentId: string,
-    staffId: string
-  ): Promise<TeachingAssignmentRow>;
+  /*
+    Close assignment lifecycle.
+
+    DOES NOT DELETE.
+    DOES NOT overwrite teacher.
+
+    Sets:
+    - is_active = false
+    - ended_at = now()
+  */
+  deactivateAssignment(
+    assignmentId: string
+  ): Promise<void>;
 
   /* ---------------------------------------------------------------------- */
-  /*                               Entity Reads                             */
+  /*                               ENTITY READS                             */
   /* ---------------------------------------------------------------------- */
 
+  /*
+    Get assignment by primary id.
+  */
   findById(
     assignmentId: string
   ): Promise<TeachingAssignmentRow | null>;
 
-  exists(
-    params: TeachingAssignmentLookupParams
-  ): Promise<boolean>;
+  /*
+    Find CURRENT active assignment
+    for section + subject.
+
+    Used to enforce:
+    ONLY ONE ACTIVE TEACHER.
+  */
+  findActiveAssignment(params: {
+    section_id: string;
+
+    grade_subject_id: string;
+  }): Promise<TeachingAssignmentRow | null>;
 
   /* ---------------------------------------------------------------------- */
-  /*                               Read Queries                             */
+  /*                             SECTION QUERIES                            */
   /* ---------------------------------------------------------------------- */
 
+  /*
+    Current ACTIVE assignments
+    for a section.
+  */
   getAssignmentsBySection(
-    sectionId: string,
-    termId: string
+    sectionId: string
   ): Promise<TeachingAssignmentDetails[]>;
 
+  /*
+    Batch section assignment lookup.
+  */
   getAssignmentsBySections(
-    sectionIds: string[],
-    termId: string
+    sectionIds: string[]
   ): Promise<TeachingAssignmentDetails[]>;
 
+  /* ---------------------------------------------------------------------- */
+  /*                             TEACHER QUERIES                            */
+  /* ---------------------------------------------------------------------- */
+
+  /*
+    Current ACTIVE teaching load
+    for teacher.
+  */
   getAssignmentsByTeacher(
-    staffId: string,
-    termId: string
+    teacherId: string
   ): Promise<TeachingAssignmentDetails[]>;
 
-  /* ---------------------------------------------------------------------- */
-  /*                              Aggregations                              */
-  /* ---------------------------------------------------------------------- */
-
+  /*
+    Teacher workload analytics.
+  */
   countTeacherAssignments(
-    teacherId: string,
-    termId: string
+    teacherId: string
   ): Promise<number>;
 
+  /* ---------------------------------------------------------------------- */
+  /*                        SECTION OPERATION VIEW                          */
+  /* ---------------------------------------------------------------------- */
+
+  /*
+    Section operational teaching board.
+
+    Includes:
+    - assigned subjects
+    - missing teachers
+    - teacher names
+    - workload stats
+  */
   getSectionTeachingRows(
-  sectionId: string,
-  termId: string
-): Promise<SectionTeachingAssignmentRow[]>;
+    sectionId: string
+  ): Promise<SectionTeachingAssignmentRow[]>;
+
+  /* ---------------------------------------------------------------------- */
+  /*                         HISTORICAL / AUDIT                             */
+  /* ---------------------------------------------------------------------- */
+
+  /*
+    Full assignment history.
+
+    Used for:
+    - audit
+    - teacher replacement tracking
+    - historical reporting
+  */
+  getAssignmentHistory(
+    sectionId: string,
+    gradeSubjectId?: string
+  ): Promise<TeachingAssignmentDetails[]>;
 }

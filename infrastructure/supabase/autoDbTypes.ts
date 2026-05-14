@@ -637,36 +637,49 @@ export type Database = {
       }
       teaching_assignments: {
         Row: {
+          assigned_at: string
           created_at: string | null
           created_by: string | null
+          ended_at: string | null
           grade_subject_id: string
           id: string
+          is_active: boolean
           section_id: string
           staff_id: string
-          term_id: string
           updated_at: string | null
         }
         Insert: {
+          assigned_at?: string
           created_at?: string | null
           created_by?: string | null
+          ended_at?: string | null
           grade_subject_id: string
           id?: string
+          is_active?: boolean
           section_id: string
           staff_id: string
-          term_id: string
           updated_at?: string | null
         }
         Update: {
+          assigned_at?: string
           created_at?: string | null
           created_by?: string | null
+          ended_at?: string | null
           grade_subject_id?: string
           id?: string
+          is_active?: boolean
           section_id?: string
           staff_id?: string
-          term_id?: string
           updated_at?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "teaching_assignments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "teaching_assignments_grade_subject_id_fkey"
             columns: ["grade_subject_id"]
@@ -689,10 +702,10 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "teaching_assignments_term_id_fkey"
-            columns: ["term_id"]
+            foreignKeyName: "teaching_assignments_staff_id_fkey"
+            columns: ["staff_id"]
             isOneToOne: false
-            referencedRelation: "terms"
+            referencedRelation: "staff"
             referencedColumns: ["id"]
           },
         ]
