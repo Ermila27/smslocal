@@ -1,5 +1,6 @@
 // modules/student/types/student.types.ts
 import type { Database } from '@/infrastructure/supabase/autoDbTypes';
+import type { AppErrorResult } from '@/core/errors';
 
 // ====================== DB ROW TYPES ======================
 
@@ -52,7 +53,7 @@ export interface CreateStudentResponse {
   student?: StudentRow;
   guardians?: GuardianRow[];
   message?: string;
-  error?: string;
+  error?: AppErrorResult;
 }
 
 export interface UpdateStudentDto {

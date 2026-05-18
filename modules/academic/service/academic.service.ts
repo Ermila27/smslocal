@@ -1,7 +1,6 @@
 // modules/academic/service/academic.service.ts
 
 import { IAcademicRepository } from "../repository/academic.repository.interface";
-import { academicValidation } from "../validation/academic.schema";
 import { AcademicRules } from "../rules/academic.rules";
 
 import type {
@@ -75,8 +74,6 @@ export class AcademicService {
   async createAcademicYear(
     dto: CreateAcademicYearDto
   ): Promise<AcademicYear> {
-    academicValidation.createAcademicYear.parse(dto);
-
     return this.repository.createAcademicYear(dto);
   }
 
@@ -116,8 +113,6 @@ export class AcademicService {
   // ======================================================
 
   async createTerm(dto: CreateTermDto): Promise<Term> {
-    academicValidation.createTerm.parse(dto);
-
     return this.repository.createTerm(dto);
   }
 
@@ -158,11 +153,6 @@ export class AcademicService {
     termId: string,
     status: TermStatus
   ): Promise<Term> {
-    academicValidation.transitionTermStatus.parse({
-      term_id: termId,
-      status,
-    });
-
     return this.repository.transitionTermStatus(
       termId,
       status
@@ -198,8 +188,6 @@ export class AcademicService {
   // ======================================================
 
   async createGrade(dto: CreateGradeDto): Promise<Grade> {
-    academicValidation.createGrade.parse(dto);
-
     return this.repository.createGrade(dto);
   }
 
@@ -234,8 +222,6 @@ export class AcademicService {
   async createSection(
     dto: CreateSectionDto
   ): Promise<Section> {
-    academicValidation.createSection.parse(dto);
-
     return this.repository.createSection(dto);
   }
 

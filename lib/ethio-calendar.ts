@@ -72,8 +72,8 @@ export function getValidAcademicYearRange(): {
   maxLabel: string;
 } {
   const current = getCurrentAcademicYearStart();
-  const min = current - 5;
-  const max = current + 2;
+  const min = current - 1;
+  const max = current + 1;
   
   return {
     minYear: min,
@@ -158,7 +158,7 @@ export function formatFullAcademicLabel(startYear: number): string {
  * Includes Ethiopian display for each option
  */
 export function getAcademicYearSuggestions(): Array<{
-  value: string;
+  value: number;
   label: string;
   ethioLabel: string;
   isCurrent: boolean;
@@ -168,7 +168,7 @@ export function getAcademicYearSuggestions(): Array<{
   const { minYear, maxYear } = getValidAcademicYearRange();
   
   const suggestions: Array<{
-    value: string;
+    value: number;
     label: string;
     ethioLabel: string;
     isCurrent: boolean;
@@ -177,7 +177,7 @@ export function getAcademicYearSuggestions(): Array<{
   
   for (let year = maxYear; year >= minYear; year--) {
     suggestions.push({
-      value: buildAcademicYearLabel(year),
+      value: year,
       label: buildAcademicYearLabel(year),
       ethioLabel: toEthiopianLabel(year),
       isCurrent: year === current,

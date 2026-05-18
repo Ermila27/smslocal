@@ -41,7 +41,7 @@ export default async function OperationsTeachingAssignmentPage(
 
   const gradeResult = await getGradeAction(params.gradeId);
   if (!gradeResult.success || !gradeResult.data) {
-    redirect(withYear('/admin/operations/grades', yearId));
+    redirect(`/admin/operations?year=${yearId}`);
   }
 
   const sectionResult = await getSectionAction(params.sectionId);

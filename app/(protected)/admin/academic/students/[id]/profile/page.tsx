@@ -32,7 +32,7 @@ export default function StudentProfilePage() {
     queryFn: async () => {
       const res = await getStudentWithGuardiansAction(studentId);
       if (!res.success || !res.data) {
-        throw new Error(res.error || 'Student not found');
+        throw new Error(res.error?.message || 'Student not found');
       }
       return res.data;
     },

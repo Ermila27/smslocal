@@ -32,7 +32,7 @@ export function SetupGradesList() {
   const [editName, setEditName] = useState('');
   const [locallySeeded, setLocallySeeded] = useState<Set<string>>(new Set());
 
-  const { data: grades = [], isLoading, refetch } = useQuery({
+  const { data: grades = [], isLoading, isError: gradesError, refetch } = useQuery({
     queryKey: queryKeys.academic.grades.list(),
     queryFn: async () => {
       const res = await getAllGradesAction();

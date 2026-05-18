@@ -313,8 +313,16 @@ export class TeachingAssignmentService {
   async getTeacherAssignments(
     teacherId: string
   ): Promise<TeachingAssignmentDetails[]> {
+    const currentYear = await this.academicRepository.getCurrentAcademicYear();
+    if (!currentYear) return [];
+
+    const sections = await this.academicRepository.getSectionsByAcademicYear(currentYear.id);
+    const sectionIds = sections.map(s => s.id);
+    if (sectionIds.length === 0) return [];
+
     return this.repository.getAssignmentsByTeacher(
-      teacherId
+      teacherId,
+      sectionIds
     );
   }
 

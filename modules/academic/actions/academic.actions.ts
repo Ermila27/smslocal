@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from '@/infrastructure/supabase/server';
 import { AcademicService } from '../service/academic.service';
 import { AcademicRepository } from '@/infrastructure/supabase/repositories/academic.repository';
 import { academicValidation } from '../validation/academic.schema';
+import { getValidAcademicYearRange } from '@/lib/ethio-calendar';
 import { handleError, type AppErrorResult } from '@/core/errors';
 
 import type {
@@ -38,6 +39,17 @@ export async function getAllAcademicYearsAction(): Promise<ActionResult<Academic
 export async function createAcademicYearAction(input: { label: string }): Promise<ActionResult<AcademicYear>> {
   try {
     const parsed = academicValidation.createAcademicYear.parse(input);
+
+    // Server-side range validation (don't trust UI)
+    const [startStr] = parsed.label.split('/');
+    const startYear = parseInt(startStr, 10);
+    const { minYear, maxYear } = getValidAcademicYearRange();
+    if (startYear < minYear || startYear > maxYear) {
+      throw new Error(
+        `Academic year must be between ${minYear}/${minYear + 1} and ${maxYear}/${maxYear + 1}`
+      );
+    }
+
     const data = await service.createAcademicYear(parsed);
     return { success: true, data, message: `Academic year ${data.label} created successfully` };
   } catch (error) {

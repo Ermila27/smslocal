@@ -1,585 +1,83 @@
-/// to get supbae autgenrated types
-npx supabase gen types typescript --project-id "smkdutnwwlixjgzcptlb" --schema public > infrastructure/supabase/types.ts 
-
-/// You need the official library to actually communicate with your database. In your terminal, run:
-
-npm install @supabase/ssr @supabase/supabase-js 
-
-//core supabase eingine and next js helrper respectively must installed
-
-pnpm install @supabase/supabase-js @supabase/ssr
-
-to create new migration 
-npx supabase migration new initial_setup
-
-npx supabase migration new add_birth_place_to_students
-Step 2: Add your SQL change Open that new file and add your code:
-
-sql
-ALTER TABLE students ADD COLUMN birth_place TEXT;
-Step 3: Sync everything Run your custom script:
-
-bash
-npm run db:sync
-1. Need a schema change?
-   → npx supabase migration new my_change_name
-   → Write your SQL in the new file
-
-2. Apply it + update types? 
-   → npm run db:sync
-   → Done. No prompt. No errors.
-
-
-- /admin/academic/years - ✅ Working
-- /admin/academic/grades - ✅ Working
-- /admin/academic/subjects - ✅ Working
-- /admin/academic/grade-subjects - ✅ Working
-- /admin/academic/sections - 🔲 Not built
-- /admin/academic/terms - 🔲 Not built
-
-
-I've consolidated your migrations into 5 clean files:
-File	Contents
-001_schema.sql	Extensions, functions, sequences, all tables with columns
-002_indexes.sql	All performance indexes
-003_triggers.sql	Auto-update timestamps + mark validation
-004_views.sql	section_status_summary view
-005_permissions.sql	Grants for anon/authenticated + RLS disabled on all tables
-
-
-to wipe all schma triggr,function we use 
--- 1. Drop the entire public schema (this removes all tables, functions, and existing grants)his deletes everything—tables, functions, triggers, and—most importantly—the permissions assigned to that schema.
-DROP SCHEMA public CASCADE;
-
--- 2. Recreate the schema
-CREATE SCHEMA public;
-
--- 3. Revoke all privileges from everyone on the new schema
--- This resets it to a "blank slate" with zero access for anyone
-REVOKE ALL ON SCHEMA public FROM PUBLIC;
-REVOKE ALL ON SCHEMA public FROM postgres;
-REVOKE ALL ON SCHEMA public FROM anon;
-REVOKE ALL ON SCHEMA public FROM authenticated;
-REVOKE ALL ON SCHEMA public FROM service_role;
-
--- 4. Set ownership to postgres (the system superuser)
-ALTER SCHEMA public OWNER TO postgres;
-
-
-to make it to ignore history
-TRUNCATE TABLE supabase_migrations.schema_migrations;
-
-
-
-to make the hosted manual run sql to sync with history we use  just as ofromat but name may chagne 
-npx supabase migration repair --status applied 001
-npx supabase migration repair --status applied 002
-npx supabase migration repair --status applied 003
-npx supabase migration repair --status applied 004
-npx supabase migration repair --status applied 005
-
-
-to see permissione for sepcific table 
-SELECT 
-    grantee, 
-    privilege_type 
-FROM information_schema.role_table_grants 
-WHERE table_name = 'academic_years' 
-  AND grantee IN ('authenticated', 'anon', 'service_role');
-
-
-
-  for grade aware how it Working
-   1. Database Layer (006_seed_grades.sql)
-- seed_grade_level() function that seeds grades by level (kindergarten, primary, middle, highschool, kg-to-8, all)
-- Supports dry-run mode for preview
-- Returns detailed results (created, skipped)
-2. Action Layer
-- getSeedPreviewAction() - preview what will be seeded
-- seedGradeLevelAction() - execute seeding via RPC
-- Removed createGradesBatchAction (replaced by proper seeding)
-
-3. UI Flow
-No Grades → "Initialize School Structure" card appears
-    ↓
-Click "Initialize Grades"
-    ↓
-Select education levels (checkboxes)
-    ↓
-Preview shows grade counts per level
-    ↓
-Click "Initialize" → calls RPC function
-    ↓
-Grades seeded, UI updates
-4. Service (Minimal)
-- Only createGrade() for rare manual additions
-- Removed batch creation logic (now handled by DB function)
-
- DATABASE LEVEL (Supabase/PostgreSQL)
-   │
-   │   supabase/migrations/007_fix_seed_grades.sql
-   │
-   │   CREATE FUNCTION seed_grade_level(p_level TEXT, p_dry_run BOOLEAN)
-   │   │
-   │   └──► Inserts directly into `grades` table:
-   │        INSERT INTO grades (level_name, education_level, display_order)
-   │        VALUES (...)
-   │
-   ▼
-   ─────────────────────────────────────────────────────────────────────────
-2. UI LEVEL (React Component)
-   │
-   │   app/(protected)/admin/academic/grades/page.tsx
-   │
-   │   User Action: Click "Initialize Grades"
-   │       │
-   │       ▼
-   │   Opens Setup Modal → User selects levels → Click "Initialize"
-   │       │
-   │       ▼
-   │   handleSeed() function called
-   │       │
-   │       ▼
-   │   seedGradeLevelAction(level) ──────────────┐
-   │                                              │
-   ▼                                              │
-   ───────────────────────────────────────────────│
-                                                   │
-3. ACTION LEVEL (Server Actions)                   │
-   │   modules/academic/actions/academic.actions.ts
-   │                                              │
-   │   export async function seedGradeLevelAction(level)
-   │   │
-   │   ├──► Validates level parameter (type SeedLevel)
-   │   │
-   │   ├──► createSupabaseServerClient() ──────────────────┐
-   │   │                                                      │
-   │   └──► supabase.rpc('seed_grade_level', {                │
-   │            p_level: level,                               │
-   │            p_dry_run: false                             │
-   │          })                                              │
-   │                                                            │
-   │   ├──► Returns result: {                                  │
-   │   │     success: true,                                    │
-   │   │     data: { total_created: X, skipped: [...] },       │
-   │   │     message: "Created 3 grades"                       │
-   │   │   }                                                   │
-   │                                                            │
-   ▼                                                            │
-   ─────────────────────────────────────────────────────────────│
-                                                                    │
-4. SERVICE LEVEL (NOT USED FOR SEED)                               │
-   │   modules/academic/service/academic.service.ts               │
-   │   ❌ seedGradeLevelAction() does NOT call service           │
-   │   ❌ Direct RPC call bypasses service layer                 │
-   │                                                             │
-   │   Why? Because seeding is a DB operation that:              │
-   │   • Doesn't need business rules                             │
-   │   • Is idempotent (ON CONFLICT DO NOTHING)                  │
-   │   • Is faster without middle layer                          │
-   │                                                             │
-   ▼                                                             │
-   ─────────────────────────────────────────────────────────────│
-                                                                    │
-5. REPOSITORY LEVEL (NOT USED FOR SEED)                            │
-   │   infrastructure/supabase/repositories/academic.repository.ts
-   │   ❌ seedGradeLevelAction() does NOT use repository         │
-   │   ❌ Direct Supabase client RPC call                       │
-   │                                                             │
-   ▼                                                             │
-   ─────────────────────────────────────────────────────────────│
-                                                                    │
-6. BACK TO DATABASE                                                │
-   │   seed_grade_level() function executes INSERT               │
-   │       │
-   │       ▼
-   │   Grades created in `grades` table                          │
-   │       │
-   │       ▼
-   │   Return JSONB result to RPC caller                        │
-   │                                                             │
-   ▼
-   ─────────────────────────────────────────────────────────────────
-RESULT:
-   • Grades appear in UI after loadGrades() refreshes data
-   • User sees success message
-   • Seeded grades have education_level + display_order set
-
-   Comparison: Seed vs Manual Create
-SEED (New Flow - Direct RPC):
-─────────────────────────────────────────────────────────────
-UI → seedGradeLevelAction() → RPC → DB (direct insert)
-                                        ↓
-                                   No service
-                                   No repository
-─────────────────────────────────────────────────────────────
-MANUAL CREATE (Existing Flow - Full Stack):
-─────────────────────────────────────────────────────────────
-UI → createGradeAction() → Service → Repository → DB
-                                    ↓              ↓
-                               Business rules  INSERT
-                               Validation      via Supabase
-                                              client
-
-
-  Current State Summary
-Layer		   Seed Flow			         Manual Create
-───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-UI		        seedGradeLevelAction()		createGradeAction()
-Service		   ❌ Skipped			      ✅ service.createGrade()
-Repository		   ❌ Skipped			   ✅ repository.createGrade()
-
-DB		           Direct RPC call			SQL INSERT
-Use Case		   Initial setup (rare)		Custom grades (rare)                                            
-
-
-ok i update the route based on this /admin/academic                          
-
-├── /dashboard                           (Overview & Global Academic Stats)
-
-├── /setup                               (Master Data - rarely changed)
-
-│   ├── /years                           (Academic Years)
-
-│   ├── /terms                           (Terms/Semesters)
-
-│   └── /subjects                        (Global Master Catalog)
-
-├── /structure                           (Institutional Hierarchy)
-
-│   ├── /grades                          (Grade Levels: KG1, G1, G9, etc.)
-
-│   └── /sections                        (Sections/Classrooms linked to Grades)
-
-└── /curriculum                          (The "Meat" of the academic setup)
-
-    └── /grade-subjects                  (The Matrix: Linking Subjects to Grades) now  i have /grade
-
-
-    ---------------------------------------------------------
-    --------------------------------------------------------
-    Admin submits form →
-  Service layer:
-    1. Validate input
-    2. Generate staff_id (DB function)
-    3. Generate username (or accept input)
-    4. Create auth user (Supabase)
-    5. Insert into staff table
-
-
-
-    Fixed N+1 Query in Assignments Page ✅
-Before: Made 1 API call per section (50 sections = 50 API calls)
-sections.map(async (section) => {
-  const result = await getAssignmentsBySectionAndTermAction(section.id, termId);
-})
-After: Single batch API call with JOINs
-const sectionIds = sections.map(s => s.id);
-const result = await getAssignmentsBySectionsAndTermAction(sectionIds, termId);
-Files changed:
-- modules/assignments/repository/assignment.repository.interface.ts - Added getBySectionsAndTermWithJoins
-- infrastructure/supabase/repositories/assignment.repository.ts - Implemented batch query with JOINs
-- modules/assignments/service/assignment.service.ts - Added batch method
-- modules/assignments/actions/assignment.actions.ts - Added batch action
-- app/(protected)/admin/assignments/page.tsx - Uses single batch call
-2. Added Pagination to Staff List ✅
-Before: Loaded ALL staff at once
-After: 20 staff per page with search and pagination controls
-Files changed:
-- modules/staff/repository/staff.repository.interface.ts - Added getPaginated and PaginatedResult
-- infrastructure/supabase/repositories/staff.repository.ts - Implemented paginated query
-- modules/staff/service/staff.service.ts - Added getPaginated
-- modules/staff/actions/staff.actions.ts - Added getStaffPaginatedAction
-- app/(protected)/admin/staff/page.tsx - UI with search, pagination controls
- Assignments Page ✅
-Feature	Status	Notes
-Batch API calls	✅	Single call per filter change
-JOINs in query	✅	Staff & subject data fetched in one query
-Client-side cache	✅	5-min cache for years, grades, teachers
-Pagination-ready	✅	Currently loads all assignments for grade
-Staff Page ✅
-Feature	Status	Notes
-Pagination	✅	20 per page with page controls
-Search	✅	Search by name/username
-Client-side cache	✅	5-min cache for staff data
-Industry Standard Assessment
-Current approach (Server Actions + Client State + Simple Cache):
-- ✅ Works well for small-medium apps
-- ✅ No additional dependencies
-- ✅ Easy to understand and maintain
-- ⚠️ Not as sophisticated as React Query for complex scenarios
-When to consider React Query:
-- When you have 10+ different data types to manage
-- When you need optimistic updates
-- When you need complex cache invalidation patterns
-- When you have multiple components sharing same data
-For a school management system with ~5 modules, the current approach is production-ready for up to ~1000 students. Once you scale beyond that, consider adding React Query.
-
-Build Status: ✅ SUCCESS
-Route (app)
-├ ○ /admin                    (Static)
-├ ƒ /admin/academic          (Dynamic - uses cookies)
-├ ○ /admin/assignments       (Static)
-├ ○ /admin/staff             (Static)
-└ ...
-Critical Issues Found:
-Issue	Severity
-51 lint errors	Low
-34 warnings	Low
-1 setState in effect	Medium
-LSP errors (stale)	None
-Issues to Fix Before Student Module:
-1. setState in effect - assessments/schemes/id/page.tsx
-2. Quote escaping - Unescaped " in templates
-3. Unused imports - Minor cleanup
-What's Working:
-Component	Status
-React Query	✅ All pages converted
-Batch queries	✅ N+1 fixed
-Pagination	✅ Staff page
-Cache sharing	✅ Query keys
-Build	✅ Passes
-Ready for Student Module? 
-Yes - The critical architecture is solid:
-- React Query caching working
-- Batch API calls preventing N+1
-- Server components for static pages
-- Client components for interactive pages
-
-
-
-
-studnet module 
-
-==============================================================
-=========================================================
-studnet moduel 
-status VARCHAR NOT NULL DEFAULT 'active'
-CHECK (status IN ('active', 'transferred', 'archived'))
-Why:
-active → currently enrolled
-transferred → left school
-archived → finished (Grade 12 or no longer active but kept for history)
-
-👉 You don’t need “graduated” label, but you DO need end-of-life state
-
-
-
---------------------===============
-get single file 
-
-How to do it yourself in the future
-Whenever you want to pull a fresh snapshot of your production schema into a single file, run this exact command from your project's root folder:
-
-bash
-npx --yes supabase db dump --linked --schema public -f supabase/schema_snapshot.sql
-If you ever get an ENOTEMPTY error doing this, it means your cache is jammed. You can clear your entire npx cache by running this once:
-
-bash
-rm -rf ~/.npm/_npx/
-Then run the dump command again.
-
-
-1. Data Entry Lock (Most Critical)
-CHECK: marks table for assignment_id
-IF marks exist → BLOCK with message:
-"SCHEMA_LOCKED: This subject already has X mark(s) entered. 
-Changing the schema would invalidate existing data. 
-To proceed, delete all marks for this subject first."
-2. Term Status Validation
-CHECK: assignments table → join with terms
-FOR each assignment:
-  IF term.status === 'closed' → BLOCK with:
-"TERM_CLOSED: Cannot change schema. Marks have been 
-recorded for Term X which is closed. Schema changes 
-are only allowed for upcoming or active terms."
-3. Stream Compatibility Warning (Informational)
-IF subject.stream_type === 'natural':
-  WARN: "This subject is Natural Sciences, but the 
-  selected scheme may not be Science-compatible."
-IF subject.stream_type === 'social':
-  WARN: "This subject is Social Sciences, but the 
-  selected scheme may not be Social-compatible."
-Architecture Flow
-┌──────────────────────────────────────────────────────────────┐
-│ UI: User clicks "Update Scheme"                            │
-└───────────────────────┬──────────────────────────────────────┘
-                      ↓
-┌──────────────────────────────────────────────────────────────┐
-│ Action: updateGradeSubjectSchemeAction                     │
-│   ├─ Calls service                                         │
-│   └─ Handles BUSINESS_RULE errors specially              │
-└───────────────────────┬──────────────────────────────────────┘
-                      ↓
-┌──────────────────────────────────────────────────────────────┐
-│ Service: updateGradeSubjectScheme                          │
-│   └─ Calls repository with options                          │
-└───────────────────────┬──────────────────────────────────────┘
-                      ↓
-┌──────────────────────────────────────────────────────────────┐
-│ Repository: updateGradeSubjectScheme                         │
-│   ├─ 1. Check if marks exist → LOCK if true               │
-│   ├─ 2. Check term status → LOCK if closed                 │
-│   ├─ 3. Check stream compatibility → WARN if mismatch        │
-│   └─ 4. Update scheme_id if all passed                     │
-└──────────────────────────────────────────────────────────────┘
-UI Shows Clear Rules
-The modal now displays:
-- Important Rules panel explaining the constraints
-- Current scheme name (if exists)
-- Clear error messages when blocked
-- Loading state during update
-Security
-- ❌ Cannot change schema if ANY mark entered
-- ❌ Cannot change schema for closed term
-- ⚠️ Warning for stream mismatch
-- ✅ Allowed for upcom
-
-
-
-What Was Created
-1. State Types (modules/academic/types/state.types.ts)
-- SetupPhase: ZERO_STATE | FOUNDATION | INTAKE | OPERATIONS
-- SetupStepStatus: locked | available | in_progress | completed
-- Complete SetupStepsConfig with 13 steps across all phases
-- PhaseConfig with labels, descriptions, and color schemes
-2. Launch Center Store (modules/launch-center/store/launch-center.store.ts)
-- Zustand store with full phase/step tracking
-- Methods: getStepStatus(), canAccessStep(), getCurrentPhase(), getPhaseProgress()
-- Navigation guards: getNavigationGuard() for route protection
-- State-aware validation: canOpenRegistration(), canActivateYear()
-3. Professional ERP UI (shared/components/launch-center-client.tsx)
-- Zero State View: Shows welcome screen when no academic year exists
-- Phase Header: Displays progress with circular progress indicator
-- Step Cards: Color-coded by status (completed=green, available=amber, locked=gray)
-- Phase Transition Buttons: "Open Registration" / "Activate School Year" with gradients
-4. State-Driven Sidebar (shared/components/layout/state-driven-sidebar.tsx)
-- Navigation items show lock icons when phase-restricted
-- Toast notifications when clicking locked items
-- PhaseStatusBadge component showing current phase
-5. Navigation Guards (shared/components/navigation-guard.tsx)
-- NavigationGuard: Component that blocks restricted routes
-- useRouteGuard: Hook for programmatic route checking
-- PhaseGate: Component wrapper for phase-restricted content
-Architecture Flow
-Admin Page → getAcademicSetupStatusAction() → Initial Data
-     ↓
-LaunchCenterClient → useLaunchCenterStore → State Populated
-     ↓
-LaunchCenterView → PhaseHeader + StepCards (based on phase)
-     ↓
-Sidebar → StateDrivenSidebar → Locked/Available nav items
-
-
-
-
-
-
-
-
-
-
-
-============================
-
--- 1. Ensure the table exists or clean up if needed
--- TRUNCATE subjects; -- Optional: use only if you want to clear the table first
-
-INSERT INTO subjects (name, code, category, is_core) VALUES
-  -- LANGUAGES (Core)
-  ('English', 'ENG', 'languages', true),
-  ('Amharic', 'AMH', 'languages', true),
-  ('Mother Tongue', 'MT', 'languages', true), -- Generic for regional languages
-  ('Arabic', 'ARB', 'languages', false),
-  ('French', 'FRN', 'languages', false),
-
-  -- MATHEMATICS & SCIENCES (Primary/Middle)
-  ('Mathematics', 'MATH', 'mathematics', true),
-  ('Environmental Science', 'ES', 'sciences', true), -- Lower Primary
-  ('Integrated Science', 'IS', 'sciences', true),    -- Primary
-  ('General Science', 'GS', 'sciences', true),      -- Middle School (G7-8)
-
-  -- SCIENCES (Secondary G9-12)
-  ('Physics', 'PHYS', 'sciences', true),
-  ('Chemistry', 'CHEM', 'sciences', true),
-  ('Biology', 'BIOL', 'sciences', true),
-  ('Agriculture', 'AGRI', 'sciences', false),
-
-  -- SOCIAL SCIENCES & CITIZENSHIP
-  ('Social Studies', 'SS', 'social_sciences', true),
-  ('Citizenship Education', 'CIT', 'social_sciences', true), -- New Curriculum Standard
-  ('History', 'HIST', 'social_sciences', true),
-  ('Geography', 'GEOG', 'social_sciences', true),
-  ('Economics', 'ECON', 'social_sciences', false),
-
-  -- TECHNICAL & ICT
-  ('Information Technology', 'ICT', 'technical', true),
-  ('Career and Technique', 'CAT', 'technical', true), -- New Curriculum G1-8
-  ('General Business', 'GBUS', 'technical', false),
-
-  -- ARTS & PHYSICAL EDUCATION
-  ('Performing & Visual Arts', 'PVA', 'arts', true), -- New Curriculum Standard
-  ('Physical Education', 'HPE', 'other', true)      -- Health & PE
-
-ON CONFLICT (name) DO NOTHING;
-
--- Verification query to see what was added
-SELECT * FROM subjects ORDER BY category, name;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-Full Architectural Explanation: Enterprise Store & Data Flow
-Problem Statement (Before)
-Your system had 3 critical issues:
-1. State Fragmentation - Data scattered across multiple Zustand fields (setupStatus, viewingSetupStatus, systemStats, etc.)
-2. Hydration Chaos - No clear "bootstrap" pattern; components checked different fields
-3. Data Flow Opacity - Guidance engine received wrong inputs due to broken store → UI path
----
-Solution: Clean Data Flow Architecture
-┌─────────────────────────────────────────────────────────────────┐
-│                        SERVER (API)                              │
-│  getAcademicSetupStatusAction()                                  │
-│  - Queries DB: grades, subjects, schemes, terms, mappings       │
-│  - Returns: { allYears, workingYear, stats: {...counts} }       │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    LAYOUT HYDRATION                             │
-│  InitialDataFetcher (client-side)                               │
-│  - Calls API once on first load                                 │
-│  - Calls store.hydrateBootstrap(data)                           │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-┌─────────────────────────────────────────────────────────────────┐
-│                    ZUSTAND STORE                                │
-│  ┌──────────────────────────────────────────────────────────┐  │
-│  │ BOOTSTRAP LAYER (set ONCE)                                │  │
-│  │ - isHydrated: boolean                                     │  │
-│  │ - allYears: AcademicYear[]                                │  │
-│  │ - workingYear: AcademicYear | null                       │  │
-│  │ - globalCounts: { gradesCount, subjectsCount, ... }       │  │
-│  └──────────────────────────────────────────────────────────┘  │
-│  ┌──────────────────────────────────────────────────────────┐  │
-│  │ VIEWING CONTEXT (year switching)                          │  │
-│  │ - viewingYear: AcademicYear | null                        │  │
-│  │ - viewingCounts: { termsCount, mappingsCount, ... }       │  │
-│  │ - yearDetailsCache: Record
+results computation becomes official academic truth
+
+Once generated:
+
+ranking affects promotion
+report cards become records
+parent disputes happen
+data becomes legally sensitive
+
+STAGE 1 — PRE-FINALIZATION VALIDATION
+
+Before ANY calculation:
+
+Verify:
+
+term CLOSED
+year FINALIZED
+review READY
+no missing marks
+structure unchanged
+
+
+
+import {
+  StudentSubjectResult,
+  StudentTermResult,
+  EnrollmentFinalResult,
+} from '../types/grading-results.types';
+
+export interface GradingRepository {
+  /* ------------------------------------------------------------------ */
+  /* REVIEW + COMPUTATION INPUT                                         */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Returns finalized subject totals
+   * from vw_student_subject_totals.
+   *
+   * ONE row per:
+   * student + subject + term
+   */
+  getStudentSubjectTotals(
+    sectionId: string,
+    termId: string
+  ): Promise<StudentSubjectResult[]>;
+
+  /* ------------------------------------------------------------------ */
+  /* FINALIZATION                                                       */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Executes atomic term result finalization.
+   *
+   * Handles:
+   * - average computation
+   * - ranking
+   * - result snapshot persistence
+   */
+  finalizeTermResults(
+    sectionId: string,
+    termId: string,
+    finalizedBy: string
+  ): Promise<void>;
+
+  /* ------------------------------------------------------------------ */
+  /* RESULTS                                                            */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Returns finalized term results.
+   */
+  getTermResults(
+    sectionId: string,
+    termId: string
+  ): Promise<StudentTermResult[]>;
+
+  /**
+   * Returns official yearly enrollment result.
+   */
+  getEnrollmentFinalResult(
+    enrollmentId: string
+  ): Promise<EnrollmentFinalResult | null>;
+}

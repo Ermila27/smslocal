@@ -1,6 +1,6 @@
 // infrastructure/supabase/repositories/staff.repository.ts
 
-import { supabaseAdmin } from '../admin';
+import { createSupabaseServerClient } from '../server';
 
 import type { Database } from '../autoDbTypes';
 
@@ -33,6 +33,9 @@ type StaffUpdate =
 export class StaffRepository
   implements IStaffRepository
 {
+  private async getClient() {
+    return createSupabaseServerClient();
+  }
   /* ---------------------------------------------------------------------- */
   /*                                  CREATE                                */
   /* ---------------------------------------------------------------------- */
@@ -43,7 +46,7 @@ export class StaffRepository
     const {
       data: generatedId,
       error: generateError,
-    } = await supabaseAdmin.rpc(
+    } = await (await this.getClient()).rpc(
       'generate_staff_id'
     );
 
@@ -96,7 +99,7 @@ export class StaffRepository
     const {
       data,
       error,
-    } = await supabaseAdmin
+    } = await (await this.getClient())
       .from('staff')
       .insert(insertData)
       .select('*')
@@ -127,7 +130,7 @@ export class StaffRepository
     const {
       data,
       error,
-    } = await supabaseAdmin
+    } = await (await this.getClient())
       .from('staff')
       .select('*')
       .eq('id', id)
@@ -154,7 +157,7 @@ export class StaffRepository
     const {
       data,
       error,
-    } = await supabaseAdmin
+    } = await (await this.getClient())
       .from('staff')
       .select('*')
       .eq('user_id', userId)
@@ -181,7 +184,7 @@ export class StaffRepository
     const {
       data,
       error,
-    } = await supabaseAdmin
+    } = await (await this.getClient())
       .from('staff')
       .select('*')
       .eq('username', username)
@@ -208,7 +211,7 @@ export class StaffRepository
     const {
       data,
       error,
-    } = await supabaseAdmin
+    } = await (await this.getClient())
       .from('staff')
       .select('id')
       .eq('username', username)
@@ -231,7 +234,7 @@ export class StaffRepository
   async getAll(
     role?: StaffRole
   ): Promise<StaffRow[]> {
-    let query = supabaseAdmin
+    let query = (await this.getClient())
       .from('staff')
       .select('*')
       .is('deleted_at', null)
@@ -298,7 +301,7 @@ export class StaffRepository
     const to =
       from + pageSize - 1;
 
-    let query = supabaseAdmin
+    let query = (await this.getClient())
       .from('staff')
       .select('*', {
         count: 'exact',
@@ -403,7 +406,7 @@ export class StaffRepository
     const {
       data,
       error,
-    } = await supabaseAdmin
+    } = await (await this.getClient())
       .from('staff')
       .update(updateData)
       .eq('id', id)
@@ -435,7 +438,7 @@ export class StaffRepository
   ): Promise<void> {
     const {
       error,
-    } = await supabaseAdmin
+    } = await (await this.getClient())
       .from('staff')
       .update({
         is_active: false,
@@ -466,7 +469,7 @@ export class StaffRepository
     const {
       data,
       error,
-    } = await supabaseAdmin
+    } = await (await this.getClient())
       .from('staff')
       .update({
         is_active: isActive,

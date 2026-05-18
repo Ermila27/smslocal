@@ -8,6 +8,8 @@ AuthenticatedUser,
 PasswordResetResult,
 } from '../types/auth.types';
 
+import { AuthRules } from '../rules/auth.rules';
+
 import type { Database } from '@/infrastructure/supabase/database.types';
 
 export class AuthService {
@@ -37,10 +39,11 @@ const { data, error } =
     password: dto.password,
   });
 
-if (error || !data.user) {
-  throw new Error(
-    'Invalid username or password'
-  );
+if (error) {
+  throw error;
+}
+if (!data.user) {
+  throw new Error('Invalid username or password');
 }
 
 const staff =
@@ -84,16 +87,14 @@ const authenticatedUser: AuthenticatedUser =
     isActive: !!staff.is_active,
   };
 
-return {
-  user: authenticatedUser,
-
-      redirectTo:
-        staff.must_change_password
-          ? '/change-password'
-          : '/admin',
-};
-
-}
+    return {
+      user: authenticatedUser,
+      redirectTo: AuthRules.getRedirectPath(
+        staff.role,
+        !!staff.must_change_password
+      ),
+    };
+  }
 
 /* -------------------------------------------------------------------------- */
 /*                                   LOGOUT                                   */

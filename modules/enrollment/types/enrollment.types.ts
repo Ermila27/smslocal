@@ -1,4 +1,5 @@
 import type { Database } from '@/infrastructure/supabase/autoDbTypes';
+import type { AppErrorResult } from '@/core/errors';
 
 // ====================== DB ROW TYPES ======================
 export type EnrollmentRow = Database['public']['Tables']['enrollments']['Row'];
@@ -76,7 +77,7 @@ export interface ActionResponse<T = undefined> {
   success: boolean;
   data?: T;
   message?: string;
-  error?: string;
+  error?: AppErrorResult;
 }
 
 export interface EnrollStudentResponse extends ActionResponse<{

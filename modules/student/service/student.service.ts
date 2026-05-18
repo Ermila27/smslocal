@@ -12,31 +12,31 @@ export class StudentService {
    * Register new student + guardians in one atomic operation
    */
   async createStudent(dto: CreateStudentDto): Promise<CreateStudentResponse> {
+    // 1. Input validation
+    const validated = studentValidation.createStudent.parse(dto);
+
+    // 2. Business Rules
+    StudentRules.ensureEthiopianNaming(validated.first_name, validated.father_name);
+    StudentRules.ensureValidGuardians(validated.guardians);
+
+    // 3. Generate student_id_string
+    const studentIdString = await this.repository.generateStudentId();
+
+    // 4. Create student record
+    const student = await this.repository.createStudent({
+      student_id: studentIdString,
+      first_name: validated.first_name.trim(),
+      father_name: validated.father_name.trim(),
+      grand_father_name: validated.grand_father_name?.trim() || null,
+      date_of_birth: validated.date_of_birth || null,
+      gender: validated.gender,
+      phone: validated.phone?.trim() || null,
+      address: validated.address?.trim() || null,
+      is_active: true,
+    });
+
+    // 5. Create guardians and link them (with rollback on failure)
     try {
-      // 1. Input validation
-      const validated = studentValidation.createStudent.parse(dto);
-
-      // 2. Business Rules
-      StudentRules.ensureEthiopianNaming(validated.first_name, validated.father_name);
-      StudentRules.ensureValidGuardians(validated.guardians);
-
-      // 3. Generate student_id_string
-      const studentIdString = await this.repository.generateStudentId();
-
-      // 4. Create student record
-      const student = await this.repository.createStudent({
-        student_id: studentIdString,
-        first_name: validated.first_name.trim(),
-        father_name: validated.father_name.trim(),
-        grand_father_name: validated.grand_father_name?.trim() || null,
-        date_of_birth: validated.date_of_birth || null,
-        gender: validated.gender,
-        phone: validated.phone?.trim() || null,
-        address: validated.address?.trim() || null,
-        is_active: true,
-      });
-
-      // 5. Create guardians and link them
       for (const guardianDto of validated.guardians) {
         const guardian = await this.repository.createGuardian({
           first_name: guardianDto.first_name.trim(),
@@ -51,26 +51,16 @@ export class StudentService {
           is_primary: guardianDto.is_primary,
         }]);
       }
-
-      return {
-        success: true,
-        student,
-        message: `Student ${studentIdString} registered successfully with ${validated.guardians.length} guardian(s).`,
-      };
-
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        return {
-          success: false,
-          error: error.message,
-        };
-      }
-
-      return {
-        success: false,
-        error: 'An unexpected error occurred while registering the student.',
-      };
+    } catch (error) {
+      await this.repository.softDelete(student.id).catch(() => {});
+      throw error;
     }
+
+    return {
+      success: true,
+      student,
+      message: `Student ${studentIdString} registered successfully with ${validated.guardians.length} guardian(s).`,
+    };
   }
 
   async getStudentWithGuardians(studentId: string) {

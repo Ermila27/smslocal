@@ -7,10 +7,6 @@ export const queryKeys = {
   },
   assignments: {
     all: ['assignments'] as const,
-    bySectionAndTerm: (sectionId: string, termId: string) =>
-      ['assignments', 'section', sectionId, 'term', termId] as const,
-    bySectionsAndTerm: (sectionIds: string[], termId: string) =>
-      ['assignments', 'sections', sectionIds.sort(), 'term', termId] as const,
   },
   academic: {
     years: ['academic', 'years'] as const,
@@ -24,6 +20,7 @@ export const queryKeys = {
       yearId ? ['academic', 'sections', gradeId, yearId] as const : ['academic', 'sections', gradeId] as const,
     subjects: ['academic', 'subjects'] as const,
     students: {
+      all: ['academic', 'students'] as const,
       list: (params?: { page?: number; pageSize?: number; search?: string; gender?: string }) =>
         ['academic', 'students', 'list', params] as const,
       detail: (id: string) => ['academic', 'students', 'detail', id] as const,
@@ -31,6 +28,13 @@ export const queryKeys = {
     schemes: {
       detail: (id: string) => ['academic', 'schemes', 'detail', id] as const,
     },
+    gradeSubjects: (gradeId: string, yearId: string) =>
+      ['academic', 'gradeSubjects', gradeId, yearId] as const,
+    enrollmentSuggestions: (studentId: string, yearId: string) =>
+      ['academic', 'enrollmentSuggestions', studentId, yearId] as const,
+  },
+  enrollments: {
+    all: ['enrollments'] as const,
   },
 } as const;
 

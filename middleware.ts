@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
+import { AuthRules } from './modules/auth/rules/auth.rules';
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -26,7 +27,8 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
 
   /* ---- Not authenticated ---- */
   if (!user) {
@@ -49,7 +51,10 @@ export async function middleware(request: NextRequest) {
 
   /* Already on login → redirect to workspace */
   if (pathname === '/login') {
-    const dest = staff?.must_change_password ? '/change-password' : '/admin';
+    const dest = AuthRules.getRedirectPath(
+      staff?.role ?? '',
+      !!staff?.must_change_password
+    );
     return NextResponse.redirect(new URL(dest, request.url));
   }
 

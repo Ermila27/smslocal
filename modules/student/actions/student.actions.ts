@@ -3,7 +3,7 @@
 
 import { StudentService } from '../service/student.service';
 import { StudentRepository } from '@/infrastructure/supabase/repositories/student.repository';
-import { handleError } from '@/core/errors';
+import { handleError, createError } from '@/core/errors';
 import type { CreateStudentDto, CreateStudentResponse, StudentListFilters, PaginatedStudentResult } from '../types/student.types';
 
 const repository = new StudentRepository();
@@ -20,7 +20,7 @@ export async function createStudentAction(dto: CreateStudentDto): Promise<Create
     const errResult = handleError(error);
     return {
       success: false,
-      error: errResult.message,
+      error: errResult,
     };
   }
 }
@@ -39,7 +39,7 @@ export async function getAllStudentsAction(filters?: { is_active?: boolean }) {
     const errResult = handleError(error);
     return {
       success: false,
-      error: errResult.message,
+      error: errResult,
     };
   }
 }
@@ -59,7 +59,7 @@ export async function getPaginatedStudentsAction(params?: StudentListFilters) {
     return { success: true, data: result };
   } catch (error: unknown) {
     const errResult = handleError(error);
-    return { success: false, error: errResult.message };
+    return { success: false, error: errResult };
   }
 }
 
@@ -72,7 +72,7 @@ export async function getStudentWithGuardiansAction(studentId: string) {
     if (!student) {
       return {
         success: false,
-        error: 'Student not found',
+        error: createError.notFound('Student').toResult(),
       };
     }
     return {
@@ -83,7 +83,7 @@ export async function getStudentWithGuardiansAction(studentId: string) {
     const errResult = handleError(error);
     return {
       success: false,
-      error: errResult.message,
+      error: errResult,
     };
   }
 }
@@ -102,7 +102,7 @@ export async function updateStudentAction(studentId: string, dto: Partial<Create
     const errResult = handleError(error);
     return {
       success: false,
-      error: errResult.message,
+      error: errResult,
     };
   }
 }
@@ -121,7 +121,7 @@ export async function softDeleteStudentAction(studentId: string) {
     const errResult = handleError(error);
     return {
       success: false,
-      error: errResult.message,
+      error: errResult,
     };
   }
 }
@@ -135,7 +135,7 @@ export async function getStudentByStudentIdStringAction(studentIdString: string)
     if (!student) {
       return {
         success: false,
-        error: 'Student not found with this ID',
+        error: createError.notFound('Student').toResult(),
       };
     }
     return {
@@ -146,7 +146,7 @@ export async function getStudentByStudentIdStringAction(studentIdString: string)
     const errResult = handleError(error);
     return {
       success: false,
-      error: errResult.message,
+      error: errResult,
     };
   }
 }

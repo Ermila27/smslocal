@@ -122,7 +122,7 @@ export default function StaffManagementPage() {
           department: '',
           national_id: '',
         });
-        queryClient.invalidateQueries({ queryKey: ['staff', 'paginated'] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.staff.all });
       } else {
         toast.error(result.error?.message || 'Failed to create staff');
       }
@@ -137,7 +137,7 @@ export default function StaffManagementPage() {
     onSuccess: (result) => {
       if (result.success) {
         toast.success('Staff deactivated successfully');
-        queryClient.invalidateQueries({ queryKey: ['staff', 'paginated'] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.staff.all });
       } else {
         toast.error(result.error?.message || 'Failed to deactivate staff');
       }

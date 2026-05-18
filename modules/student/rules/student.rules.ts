@@ -39,48 +39,5 @@ export const StudentRules = {
     }
   },
 
-  /**
-   * Soft warning for potential duplicate student (name + father_name)
-   * We do NOT block registration - only warn the user
-   */
-  warnIfSimilarStudentExists(similarExists: boolean): void {
-    if (similarExists) {
-      console.warn(
-        '[Student Registration Warning] A student with similar first name and father name already exists. ' +
-        'Please double-check if this is a new student.'
-      );
-      // In UI we can show a non-blocking confirmation dialog
-    }
-  },
 
-  /**
-   * Basic age validation - warning only (not hard block)
-   */
-  warnIfUnusualAge(date_of_birth: string | null, educationLevel: string): void {
-    if (!date_of_birth) return;
-
-    const age = Math.floor(
-      (Date.now() - new Date(date_of_birth).getTime()) / (1000 * 60 * 60 * 24 * 365.25)
-    );
-
-    if (educationLevel === 'kindergarten' && (age < 3 || age > 7)) {
-      console.warn(`[Age Warning] Student age ${age} may not be suitable for kindergarten.`);
-    }
-
-    if (educationLevel === 'primary' && (age < 6 || age > 15)) {
-      console.warn(`[Age Warning] Student age ${age} may not be suitable for primary level.`);
-    }
-  },
-
-  /**
-   * Ensure student is not already enrolled in the current academic year
-   * This rule is used during enrollment, not registration
-   */
-  ensureStudentNotCurrentlyEnrolled(isAlreadyEnrolled: boolean): void {
-    if (isAlreadyEnrolled) {
-      throw createError.businessRule(
-        'This student is already enrolled in the current academic year.'
-      );
-    }
-  },
 };

@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../admin';
+import { createSupabaseServerClient } from '../server';
 import type { IEnrollmentRepository } from '@/modules/enrollment/repository';
 import type {
   EnrollmentRow,
@@ -9,53 +9,13 @@ import type {
 } from '@/modules/enrollment/types';
 
 export class EnrollmentRepository implements IEnrollmentRepository {
-  async getCurrentAcademicYearWithTerms() {
-    let { data: year } = await supabaseAdmin
-      .from('academic_years')
-      .select('*')
-      .eq('status', 'REGISTRATION')
-      .maybeSingle();
-
-    if (!year) {
-      const { data: activeYear } = await supabaseAdmin
-        .from('academic_years')
-        .select('*')
-        .eq('status', 'ACTIVE')
-        .maybeSingle();
-      year = activeYear;
-    }
-
-    if (!year) return null;
-
-    const { data: terms } = await supabaseAdmin
-      .from('terms')
-      .select('id, status, term_number')
-      .eq('academic_year_id', year.id)
-      .order('term_number');
-
-    return {
-      year: { id: year.id, label: year.label, status: year.status },
-      terms: (terms || []).map(t => ({
-        id: t.id,
-        status: t.status,
-        term_number: t.term_number,
-      })),
-    };
-  }
-
-  async getSectionAcademicYear(section_id: string) {
-    const { data } = await supabaseAdmin
-      .from('sections')
-      .select('id, academic_year_id')
-      .eq('id', section_id)
-      .single();
-
-    if (!data) return null;
-    return { section_id: data.id, academic_year_id: data.academic_year_id };
+  private async getClient() {
+    return createSupabaseServerClient();
   }
 
   async findByStudentAndYear(student_id: string, academic_year_id: string): Promise<EnrollmentRow | null> {
-    const { data, error } = await supabaseAdmin
+    const supabase = await this.getClient();
+    const { data, error } = await supabase
       .from('enrollments')
       .select(`
         id,
@@ -71,7 +31,11 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       .eq('section.academic_year_id', academic_year_id)
       .maybeSingle();
 
-    if (error || !data) return null;
+    if (error) {
+      throw new Error(`Failed to find enrollment: ${error.message}`);
+    }
+
+    if (!data) return null;
 
     return {
       id: data.id,
@@ -83,7 +47,8 @@ export class EnrollmentRepository implements IEnrollmentRepository {
   }
 
   async getPreviousEnrollment(student_id: string, current_academic_year_id: string): Promise<PreviousEnrollment | null> {
-    const { data: enrollment, error } = await supabaseAdmin
+    const supabase = await this.getClient();
+    const { data: enrollment, error } = await supabase
       .from('enrollments')
       .select(`
         id,
@@ -96,12 +61,16 @@ export class EnrollmentRepository implements IEnrollmentRepository {
         )
       `)
       .eq('student_id', student_id)
-      .neq('sections.academic_year_id', current_academic_year_id)
+      .neq('section.academic_year_id', current_academic_year_id)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
 
-    if (error || !enrollment) return null;
+    if (error) {
+      throw new Error(`Failed to fetch previous enrollment: ${error.message}`);
+    }
+
+    if (!enrollment) return null;
 
     const sec = enrollment.section as {
       label: string;
@@ -109,7 +78,7 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       grade: { level_name: string };
     };
 
-    const { data: result } = await supabaseAdmin
+    const { data: result } = await supabase
       .from('enrollment_results')
       .select('final_average, recommended_outcome')
       .eq('enrollment_id', enrollment.id)
@@ -125,67 +94,123 @@ export class EnrollmentRepository implements IEnrollmentRepository {
     };
   }
 
+  async getSectionsByGradesWithCapacity(grade_ids: string[], academic_year_id: string): Promise<Record<string, SectionCapacity[]>> {
+    const supabase = await this.getClient();
+
+    const { data: sections, error: sectionsError } = await supabase
+      .from('sections')
+      .select('id, label, max_capacity, grade_id')
+      .in('grade_id', grade_ids)
+      .eq('academic_year_id', academic_year_id)
+      .eq('is_active', true);
+
+    if (sectionsError) {
+      throw new Error(`Failed to load sections: ${sectionsError.message}`);
+    }
+
+    if (!sections || sections.length === 0) {
+      const result: Record<string, SectionCapacity[]> = {};
+      for (const id of grade_ids) result[id] = [];
+      return result;
+    }
+
+    const sectionIds = sections.map(s => s.id);
+
+    const { data: enrollments, error: countsError } = await supabase
+      .from('enrollments')
+      .select('section_id')
+      .in('section_id', sectionIds)
+      .eq('status', 'Active');
+
+    if (countsError) {
+      throw new Error(`Failed to load enrollment counts: ${countsError.message}`);
+    }
+
+    const countBySection = new Map<string, number>();
+    for (const row of enrollments || []) {
+      countBySection.set(row.section_id, (countBySection.get(row.section_id) || 0) + 1);
+    }
+
+    const grouped: Record<string, SectionCapacity[]> = {};
+    for (const id of grade_ids) grouped[id] = [];
+
+    for (const section of sections) {
+      const currentStudents = countBySection.get(section.id) || 0;
+      const maxCap = section.max_capacity ?? 40;
+      const remaining = maxCap - currentStudents;
+
+      let status: SectionCapacity['status'] = 'Normal';
+      if (remaining <= 0) status = 'Over Capacity';
+      else if (remaining <= 5) status = 'Near Full';
+
+      grouped[section.grade_id].push({
+        id: section.id,
+        label: section.label,
+        max_capacity: maxCap,
+        current_students: currentStudents,
+        remaining_spots: remaining,
+        status,
+      });
+    }
+
+    return grouped;
+  }
+
   async getSectionsByGradeWithCapacity(grade_id: string, academic_year_id: string): Promise<SectionCapacity[]> {
-    const { data: sections, error } = await supabaseAdmin
+    const supabase = await this.getClient();
+    const { data: sections, error: sectionsError } = await supabase
       .from('sections')
       .select('id, label, max_capacity')
       .eq('grade_id', grade_id)
       .eq('academic_year_id', academic_year_id)
       .eq('is_active', true);
 
-    if (error) {
-      console.error('Failed to load sections:', error);
-      return [];
+    if (sectionsError) {
+      throw new Error(`Failed to load sections: ${sectionsError.message}`);
     }
 
     if (!sections || sections.length === 0) return [];
 
-    const sectionsWithCapacity = await Promise.all(
-      sections.map(async (section) => {
-        const { count } = await supabaseAdmin
-          .from('enrollments')
-          .select('*', { count: 'exact', head: true })
-          .eq('section_id', section.id)
-          .eq('status', 'Active');
+    const sectionIds = sections.map(s => s.id);
 
-        const currentStudents = count ?? 0;
-        const maxCap = section.max_capacity ?? 40;
-        const remaining = maxCap - currentStudents;
+    const { data: enrollments, error: countsError } = await supabase
+      .from('enrollments')
+      .select('section_id')
+      .in('section_id', sectionIds)
+      .eq('status', 'Active');
 
-        let status: SectionCapacity['status'] = 'Normal';
-        if (remaining <= 0) status = 'Over Capacity';
-        else if (remaining <= 5) status = 'Near Full';
+    if (countsError) {
+      throw new Error(`Failed to load enrollment counts: ${countsError.message}`);
+    }
 
-        return {
-          id: section.id,
-          label: section.label,
-          max_capacity: maxCap,
-          current_students: currentStudents,
-          remaining_spots: remaining,
-          status,
-        };
-      })
-    );
+    const countBySection = new Map<string, number>();
+    for (const row of enrollments || []) {
+      countBySection.set(row.section_id, (countBySection.get(row.section_id) || 0) + 1);
+    }
 
-    return sectionsWithCapacity;
-  }
+    return sections.map(section => {
+      const currentStudents = countBySection.get(section.id) || 0;
+      const maxCap = section.max_capacity ?? 40;
+      const remaining = maxCap - currentStudents;
 
-  async getAvailableGrades() {
-    const { data } = await supabaseAdmin
-      .from('grades')
-      .select('id, level_name, display_order')
-      .eq('is_active', true)
-      .order('display_order');
+      let status: SectionCapacity['status'] = 'Normal';
+      if (remaining <= 0) status = 'Over Capacity';
+      else if (remaining <= 5) status = 'Near Full';
 
-    return (data || []).map(g => ({
-      id: g.id,
-      level_name: g.level_name,
-      display_order: g.display_order ?? 0,
-    }));
+      return {
+        id: section.id,
+        label: section.label,
+        max_capacity: maxCap,
+        current_students: currentStudents,
+        remaining_spots: remaining,
+        status,
+      };
+    });
   }
 
   async createEnrollment(dto: { student_id: string; section_id: string }): Promise<EnrollmentRow> {
-    const { data, error } = await supabaseAdmin
+    const supabase = await this.getClient();
+    const { data, error } = await supabase
       .from('enrollments')
       .insert({
         student_id: dto.student_id,
@@ -203,7 +228,8 @@ export class EnrollmentRepository implements IEnrollmentRepository {
   }
 
   async getEnrollmentsBySection(section_id: string): Promise<EnrolledStudentWithDetails[]> {
-    const { data, error } = await supabaseAdmin
+    const supabase = await this.getClient();
+    const { data, error } = await supabase
       .from('enrollments')
       .select(`
         id,
@@ -222,8 +248,7 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       .order('created_at', { ascending: false });
 
     if (error) {
-      console.error('Failed to load enrollments:', error);
-      return [];
+      throw new Error(`Failed to load enrollments: ${error.message}`);
     }
 
     return (data || []).map((row) => {
@@ -247,7 +272,8 @@ export class EnrollmentRepository implements IEnrollmentRepository {
   }
 
   async getStudentEnrollments(student_id: string): Promise<EnrollmentWithDetails[]> {
-    const { data, error } = await supabaseAdmin
+    const supabase = await this.getClient();
+    const { data, error } = await supabase
       .from('enrollments')
       .select(`
         id,
@@ -273,7 +299,11 @@ export class EnrollmentRepository implements IEnrollmentRepository {
       .eq('student_id', student_id)
       .order('created_at', { ascending: false });
 
-    if (error || !data) return [];
+    if (error) {
+      throw new Error(`Failed to fetch student enrollments: ${error.message}`);
+    }
+
+    if (!data) return [];
 
     return data.map((row: Record<string, unknown>) => {
       const sec = row.section as {
@@ -302,7 +332,8 @@ export class EnrollmentRepository implements IEnrollmentRepository {
   }
 
   async updateEnrollmentStatus(enrollment_id: string, status: 'Withdrawn'): Promise<void> {
-    const { error } = await supabaseAdmin
+    const supabase = await this.getClient();
+    const { error } = await supabase
       .from('enrollments')
       .update({ status })
       .eq('id', enrollment_id);

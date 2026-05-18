@@ -11,9 +11,11 @@ import {
   unlinkGradeSubjectAction,
   updateGradeSubjectStreamTypeAction,
 } from '@/modules/academic/actions/subject.actions';
+import { queryKeys } from '@/lib/query-keys';
+import { withYear } from '@/lib/url';
 import { Button } from '@/shared/components/ui/button';
 import { Plus, Loader2, Trash2, Search } from 'lucide-react';
-import type { GradeSubjectsPageData } from '@/modules/academic/types/subject.types';
+import type { GradeSubjectsPageData, GradeCurriculumDetail } from '@/modules/academic/types/subject.types';
 
 const CATEGORY_COLORS: Record<string, string> = {
   languages: 'bg-blue-50 text-blue-700 border-blue-100',
@@ -39,14 +41,6 @@ interface Props {
 export function GradeSubjectsView({ gradeId, yearId, initialData }: Props) {
   const queryClient = useQueryClient();
 
-  const withYear = (path: string) => {
-    const [base, query] = path.split('?');
-    const params = new URLSearchParams(query);
-    params.set('year', yearId);
-    const qs = params.toString();
-    return qs ? `${base}?${qs}` : base;
-  };
-
   const [showAddPanel, setShowAddPanel] = useState(false);
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [selectedSchemeId, setSelectedSchemeId] = useState('');
@@ -54,8 +48,15 @@ export function GradeSubjectsView({ gradeId, yearId, initialData }: Props) {
   const [isOptional, setIsOptional] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
+  const resetForm = () => {
+    setSelectedSubjectId('');
+    setSelectedSchemeId('');
+    setSelectedStream(null);
+    setIsOptional(false);
+  };
+
   const { data: pageData } = useQuery({
-    queryKey: ['gradeSubjectsPage', gradeId, yearId],
+    queryKey: queryKeys.academic.gradeSubjects(gradeId, yearId),
     queryFn: async () => {
       if (!yearId) return null;
       const res = await getGradeSubjectsPageDataAction(gradeId, yearId);
@@ -68,7 +69,7 @@ export function GradeSubjectsView({ gradeId, yearId, initialData }: Props) {
   });
 
   const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: ['gradeSubjectsPage', gradeId, yearId] });
+    queryClient.invalidateQueries({ queryKey: queryKeys.academic.gradeSubjects(gradeId, yearId) });
   };
 
   const linkMutation = useMutation({
@@ -87,7 +88,7 @@ export function GradeSubjectsView({ gradeId, yearId, initialData }: Props) {
       if (res.success) {
         toast.success('Subject added');
         setShowAddPanel(false);
-        setSelectedSubjectId('');
+        resetForm();
         invalidate();
       } else {
         toast.error(res.error?.message || 'Failed to assign subject');
@@ -115,11 +116,12 @@ export function GradeSubjectsView({ gradeId, yearId, initialData }: Props) {
         if (!yearId) throw new Error("No academic year selected");
         return updateGradeSubjectStreamTypeAction(gradeId, subjectId, yearId, stream);
     },
-    onSuccess: () => {
-      invalidate();
-    },
-    onError: () => {
-      toast.error('Failed to update stream');
+    onSuccess: (res) => {
+      if (res.success) {
+        invalidate();
+      } else {
+        toast.error(res.error?.message || 'Failed to update stream');
+      }
     },
   });
 
@@ -148,9 +150,9 @@ export function GradeSubjectsView({ gradeId, yearId, initialData }: Props) {
   return (
     <div className="bg-slate-50">
       <div className="border-b border-slate-200 bg-white px-6 py-2 text-xs text-slate-500">
-        <Link href={withYear('/admin/operations')} className="hover:text-slate-700">Operations</Link>
+        <Link href={withYear('/admin/operations', yearId)} className="hover:text-slate-700">Operations</Link>
         <span className="mx-1.5">/</span>
-        <Link href={withYear(`/admin/operations/grades/${gradeId}`)} className="hover:text-slate-700">{pageData.grade.level_name}</Link>
+        <Link href={withYear(`/admin/operations/grades/${gradeId}`, yearId)} className="hover:text-slate-700">{pageData.grade.level_name}</Link>
         <span className="mx-1.5">/</span>
         <span className="text-slate-800 font-medium">Subjects</span>
       </div>
@@ -185,7 +187,7 @@ export function GradeSubjectsView({ gradeId, yearId, initialData }: Props) {
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">Assign Subject</h2>
               <button
-                onClick={() => { setShowAddPanel(false); setSelectedSubjectId(''); }}
+                onClick={() => { setShowAddPanel(false); resetForm(); }}
                 className="text-xs text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 Cancel
@@ -289,7 +291,7 @@ export function GradeSubjectsView({ gradeId, yearId, initialData }: Props) {
               rows={coreSubjects}
               isStream={isStream}
               onUnlink={(id: string) => unlinkMutation.mutate(id)}
-              onStreamChange={(id: string, st: 'natural' | 'social') => streamMutation.mutate({ subjectId: id, stream: st })}
+                onStreamChange={(id: string, st: 'natural' | 'social' | null) => streamMutation.mutate({ subjectId: id, stream: st })}
             />
 
             {optionalSubjects.length > 0 && (
@@ -298,7 +300,7 @@ export function GradeSubjectsView({ gradeId, yearId, initialData }: Props) {
                 rows={optionalSubjects}
                 isStream={isStream}
                 onUnlink={(id: string) => unlinkMutation.mutate(id)}
-                onStreamChange={(id: string, st: 'natural' | 'social') => streamMutation.mutate({ subjectId: id, stream: st })}
+              onStreamChange={(id: string, st: 'natural' | 'social' | null) => streamMutation.mutate({ subjectId: id, stream: st })}
               />
             )}
           </div>
@@ -312,10 +314,10 @@ function SubjectTable({
   title, rows, isStream, onUnlink, onStreamChange,
 }: {
   title: string;
-  rows: any[];
+  rows: GradeCurriculumDetail[];
   isStream: boolean;
   onUnlink: (id: string) => void;
-  onStreamChange: (id: string, stream: 'natural' | 'social') => void;
+  onStreamChange: (id: string, stream: 'natural' | 'social' | null) => void;
 }) {
   if (rows.length === 0) return null;
 
@@ -338,7 +340,7 @@ function SubjectTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map((row: any) => (
+            {rows.map((row) => (
               <tr key={row.id} className="hover:bg-slate-50 transition-colors">
                 <td className="px-4 py-3">
                   <div className="font-medium text-sm text-slate-900">{row.subject_name}</div>

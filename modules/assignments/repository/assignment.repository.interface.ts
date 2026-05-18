@@ -89,7 +89,8 @@ export interface ITeachingAssignmentRepository {
     for teacher.
   */
   getAssignmentsByTeacher(
-    teacherId: string
+    teacherId: string,
+    sectionIds?: string[]
   ): Promise<TeachingAssignmentDetails[]>;
 
   /*

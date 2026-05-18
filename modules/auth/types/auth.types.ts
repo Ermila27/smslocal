@@ -53,9 +53,9 @@ isActive: boolean;
 
 export interface LoginResult {
 user: AuthenticatedUser;
-
 redirectTo: string;
 }
+
 
 /* -------------------------------------------------------------------------- */
 /*                        PASSWORD RESET RESULT                               */

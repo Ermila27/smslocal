@@ -1,53 +1,56 @@
 import { EnrollmentRules } from '../rules/enrollment.rules';
 import type {
   CreateEnrollmentDto,
-  EnrollStudentResponse,
+  EnrollmentRow,
   EnrollmentSuggestion,
   GradeWithSections,
 } from '../types/enrollment.types';
 import type { IEnrollmentRepository } from '../repository/enrollment.repository.interface';
+import type { IAcademicRepository } from '@/modules/academic/repository/academic.repository.interface';
 import { createError } from '@/core/errors';
 
 export class EnrollmentService {
-  constructor(private readonly repository: IEnrollmentRepository) {}
+  constructor(
+    private readonly enrollmentRepo: IEnrollmentRepository,
+    private readonly academicRepo: IAcademicRepository,
+  ) {}
 
-  async enrollStudent(dto: CreateEnrollmentDto): Promise<EnrollStudentResponse> {
-    try {
-      let yearId = dto.academic_year_id;
-      if (!yearId) {
-        const currentSetup = await this.repository.getCurrentAcademicYearWithTerms();
-        if (!currentSetup) {
-          throw createError.businessRule('No current academic year found. Create and activate a year first.');
-        }
-        yearId = currentSetup.year.id;
-      }
-
-      const sectionInfo = await this.repository.getSectionAcademicYear(dto.section_id);
-      if (!sectionInfo) {
-        throw createError.businessRule('Selected section not found.');
-      }
-
-      EnrollmentRules.ensureSectionBelongsToCurrentYear(sectionInfo.academic_year_id, yearId);
-
-      const existing = await this.repository.findByStudentAndYear(dto.student_id, yearId);
-      EnrollmentRules.ensureNoActiveEnrollmentThisYear(existing);
-
-      const enrollment = await this.repository.createEnrollment({
-        student_id: dto.student_id,
-        section_id: dto.section_id,
-      });
-
-      return {
-        success: true,
-        data: { enrollment },
-        message: 'Student successfully enrolled.',
-      };
-    } catch (error: any) {
-      if (error instanceof Error) {
-        return { success: false, error: error.message };
-      }
-      return { success: false, error: 'An unexpected error occurred while enrolling the student.' };
+  private async resolveYear(yearId?: string): Promise<{ id: string; label: string; status: string }> {
+    if (yearId) {
+      const year = await this.academicRepo.getAcademicYearById(yearId);
+      if (!year) throw createError.businessRule('Selected academic year not found.');
+      return { id: year.id, label: year.label, status: year.status };
     }
+
+    const allYears = await this.academicRepo.getAllAcademicYears();
+    const year = allYears.find(y => y.status === 'REGISTRATION')
+             ?? allYears.find(y => y.status === 'ACTIVE')
+             ?? null;
+    if (!year) {
+      throw createError.businessRule('No current academic year found. Create and activate a year first.');
+    }
+    return { id: year.id, label: year.label, status: year.status };
+  }
+
+  async enrollStudent(dto: CreateEnrollmentDto): Promise<{ enrollment: EnrollmentRow }> {
+    const year = await this.resolveYear(dto.academic_year_id);
+
+    const section = await this.academicRepo.getSectionById(dto.section_id);
+    if (!section) {
+      throw createError.businessRule('Selected section not found.');
+    }
+
+    EnrollmentRules.ensureSectionBelongsToCurrentYear(section.academic_year_id, year.id);
+
+    const existing = await this.enrollmentRepo.findByStudentAndYear(dto.student_id, year.id);
+    EnrollmentRules.ensureNoActiveEnrollmentThisYear(existing);
+
+    const enrollment = await this.enrollmentRepo.createEnrollment({
+      student_id: dto.student_id,
+      section_id: dto.section_id,
+    });
+
+    return { enrollment };
   }
 
   async getEnrollmentSuggestions(
@@ -56,8 +59,11 @@ export class EnrollmentService {
   ): Promise<EnrollmentSuggestion> {
     let yearId = academic_year_id;
     if (!yearId) {
-      const currentSetup = await this.repository.getCurrentAcademicYearWithTerms();
-      if (!currentSetup) {
+      const allYears = await this.academicRepo.getAllAcademicYears();
+      const year = allYears.find(y => y.status === 'REGISTRATION')
+               ?? allYears.find(y => y.status === 'ACTIVE')
+               ?? null;
+      if (!year) {
         return {
           isNewStudent: true,
           previousOutcome: null,
@@ -65,29 +71,33 @@ export class EnrollmentService {
           availableGrades: [],
         };
       }
-      yearId = currentSetup.year.id;
+      yearId = year.id;
     }
 
-    const previous = await this.repository.getPreviousEnrollment(student_id, yearId!);
-    const allGrades = await this.repository.getAvailableGrades();
+    const previous = await this.enrollmentRepo.getPreviousEnrollment(student_id, yearId);
+    const allGrades = await this.academicRepo.getAllGrades();
+    const activeGrades = allGrades
+      .filter(g => g.is_active)
+      .map(g => ({
+        id: g.id,
+        level_name: g.level_name,
+        display_order: g.display_order ?? 0,
+      }));
 
-    const suggestion = EnrollmentRules.getGradeSuggestion(previous, allGrades);
+    const suggestion = EnrollmentRules.getGradeSuggestion(previous, activeGrades);
 
-    const gradesWithSections: GradeWithSections[] = await Promise.all(
-      allGrades.map(async (grade) => {
-        const sections = await this.repository.getSectionsByGradeWithCapacity(
-          grade.id,
-          yearId!
-        );
-        return {
-          id: grade.id,
-          level_name: grade.level_name,
-          display_order: grade.display_order,
-          isRecommended: suggestion.recommendedGradeId === grade.id,
-          sections,
-        };
-      })
+    const sectionsByGrade = await this.enrollmentRepo.getSectionsByGradesWithCapacity(
+      activeGrades.map(g => g.id),
+      yearId
     );
+
+    const gradesWithSections: GradeWithSections[] = activeGrades.map(grade => ({
+      id: grade.id,
+      level_name: grade.level_name,
+      display_order: grade.display_order,
+      isRecommended: suggestion.recommendedGradeId === grade.id,
+      sections: sectionsByGrade[grade.id] || [],
+    }));
 
     return {
       isNewStudent: !previous,
@@ -103,14 +113,14 @@ export class EnrollmentService {
     dto: { enrollment_id: string; status: 'Withdrawn' }
   ): Promise<void> {
     EnrollmentRules.ensureValidManualStatusUpdate(dto.status);
-    await this.repository.updateEnrollmentStatus(dto.enrollment_id, dto.status);
+    await this.enrollmentRepo.updateEnrollmentStatus(dto.enrollment_id, dto.status);
   }
 
   async getEnrollmentsBySection(section_id: string) {
-    return this.repository.getEnrollmentsBySection(section_id);
+    return this.enrollmentRepo.getEnrollmentsBySection(section_id);
   }
 
   async getStudentEnrollments(student_id: string) {
-    return this.repository.getStudentEnrollments(student_id);
+    return this.enrollmentRepo.getStudentEnrollments(student_id);
   }
 }

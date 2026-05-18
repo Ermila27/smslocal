@@ -1,12 +1,15 @@
 // infrastructure/supabase/repositories/student.repository.ts
-import { supabaseAdmin } from '../admin';
+import { createSupabaseServerClient } from '../server';
 import type { IStudentRepository } from '@/modules/student/repository/student.repository.interface';
 import type { StudentRow, GuardianRow, GuardianWithPrimary, StudentListFilters, PaginatedStudentResult } from '@/modules/student/types/student.types';
 import { StudentInsert } from '../database.types';
 
 export class StudentRepository implements IStudentRepository {
+  private async getClient() {
+    return createSupabaseServerClient();
+  }
   async generateStudentId(): Promise<string> {
-    const { data, error } = await supabaseAdmin.rpc('generate_student_id');
+    const { data, error } = await (await this.getClient()).rpc('generate_student_id');
 
     if (error || !data) {
       throw new Error(`Failed to generate student ID: ${error?.message || 'Unknown error'}`);
@@ -38,7 +41,7 @@ export class StudentRepository implements IStudentRepository {
       is_active: data.is_active ?? true,
     };
 
-    const { data: student, error } = await supabaseAdmin
+    const { data: student, error } = await (await this.getClient())
       .from('students')
       .insert(insertData)
       .select()
@@ -61,7 +64,7 @@ export class StudentRepository implements IStudentRepository {
     phone?: string | null;
     relation_type: 'father' | 'mother' | 'guardian';
   }): Promise<GuardianRow> {
-    const { data: guardian, error } = await supabaseAdmin
+    const { data: guardian, error } = await (await this.getClient())
       .from('guardians')
       .insert({
         first_name: data.first_name,
@@ -94,7 +97,7 @@ export class StudentRepository implements IStudentRepository {
       is_primary: l.is_primary,
     }));
 
-    const { error } = await supabaseAdmin
+    const { error } = await (await this.getClient())
       .from('student_guardians')
       .insert(insertData);
 
@@ -104,7 +107,7 @@ export class StudentRepository implements IStudentRepository {
   }
 
   async findById(id: string, withGuardians = false): Promise<(StudentRow & { guardians?: GuardianWithPrimary[] }) | null> {
-    const { data: student, error } = await supabaseAdmin
+    const { data: student, error } = await (await this.getClient())
       .from('students')
       .select('*')
       .eq('id', id)
@@ -118,7 +121,7 @@ export class StudentRepository implements IStudentRepository {
     if (!student) return null;
 
     if (withGuardians) {
-      const { data: links, error: linkError } = await supabaseAdmin
+      const { data: links, error: linkError } = await (await this.getClient())
         .from('student_guardians')
         .select(`
           is_primary,
@@ -143,7 +146,7 @@ export class StudentRepository implements IStudentRepository {
   }
 
   async findByStudentIdString(studentIdString: string): Promise<StudentRow | null> {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await (await this.getClient())
       .from('students')
       .select('*')
       .eq('student_id', studentIdString)
@@ -158,7 +161,7 @@ export class StudentRepository implements IStudentRepository {
   }
 
   async getAll(filters?: { is_active?: boolean; gender?: 'Male' | 'Female' }): Promise<StudentRow[]> {
-    let query = supabaseAdmin
+    let query = (await this.getClient())
       .from('students')
       .select('*')
       .order('created_at', { ascending: false });
@@ -185,11 +188,11 @@ export class StudentRepository implements IStudentRepository {
   async getPaginated(params: StudentListFilters): Promise<PaginatedStudentResult> {
     const { page = 1, pageSize = 20, search, gender, is_active } = params;
 
-    let countQuery = supabaseAdmin
+    let countQuery = (await this.getClient())
       .from('students')
       .select('*', { count: 'exact', head: true });
 
-    let dataQuery = supabaseAdmin
+    let dataQuery = (await this.getClient())
       .from('students')
       .select('*')
       .order('created_at', { ascending: false })
@@ -234,7 +237,7 @@ export class StudentRepository implements IStudentRepository {
   }
 
   async updateStudent(id: string, data: Partial<StudentRow>): Promise<StudentRow> {
-    const { data: student, error } = await supabaseAdmin
+    const { data: student, error } = await (await this.getClient())
       .from('students')
       .update(data)
       .eq('id', id)
@@ -253,7 +256,7 @@ export class StudentRepository implements IStudentRepository {
   }
 
   async softDelete(id: string): Promise<void> {
-    const { error } = await supabaseAdmin
+    const { error } = await (await this.getClient())
       .from('students')
       .update({
         is_active: false,
@@ -267,7 +270,7 @@ export class StudentRepository implements IStudentRepository {
   }
 
   async getGuardiansByStudentId(studentId: string): Promise<GuardianWithPrimary[]> {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await (await this.getClient())
       .from('student_guardians')
       .select(`
         is_primary,

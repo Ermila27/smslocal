@@ -6,8 +6,7 @@ import { AcademicRepository } from '@/infrastructure/supabase/repositories/acade
 import { AcademicService } from '@/modules/academic/service/academic.service';
 import {
   Users, GraduationCap,
-  UserPlus, ChevronRight, School, Calendar,
-  Inbox,
+  UserPlus, ChevronRight, ChevronLeft, School, Inbox, Calendar,
 } from 'lucide-react';
 
 const getCachedGrades = cache(async () => {
@@ -20,21 +19,13 @@ function withYear(path: string, yearId: string): string {
   return `${path}?year=${yearId}`;
 }
 
-const PHASE_CONFIG: Record<string, { label: string; bg: string; text: string }> = {
-  PLANNING:     { label: 'Planning', bg: 'bg-slate-100', text: 'text-slate-600' },
-  REGISTRATION: { label: 'Registration', bg: 'bg-blue-50', text: 'text-blue-700' },
-  ACTIVE:       { label: 'Active', bg: 'bg-emerald-50', text: 'text-emerald-700' },
-  FINALIZED:    { label: 'Finalized', bg: 'bg-amber-50', text: 'text-amber-700' },
-  ARCHIVED:     { label: 'Archived', bg: 'bg-slate-100', text: 'text-slate-500' },
-};
-
 const MODULES = [
   {
     id: 'grades',
     label: 'Grade Workspace',
     description: 'Manage sections and curriculum mapping',
     icon: School,
-    getHref: (yearId: string) => withYear('/admin/operations/grades', yearId),
+    getHref: (yearId: string) => `/admin/operations?year=${yearId}&module=grades`,
     status: 'active' as const,
   },
   {
@@ -61,13 +52,68 @@ const MODULES = [
   },
 ];
 
+async function InlineGradesView({ yearId }: { yearId: string }) {
+  const grades = await getCachedGrades();
+
+  return (
+    <>
+      <div className="flex items-center gap-2 mb-6">
+        <Link
+          href={`/admin/operations?year=${yearId}`}
+          className="flex items-center gap-1 text-xs text-slate-500 hover:text-slate-700 transition-colors"
+        >
+          <ChevronLeft className="h-3 w-3" />
+          Back to Modules
+        </Link>
+        <span className="text-xs text-slate-300">/</span>
+        <h2 className="text-xs font-medium text-slate-800">Grade Workspace</h2>
+      </div>
+
+      {grades.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {grades.map((grade) => (
+            <Link
+              key={grade.id}
+              href={withYear(`/admin/operations/grades/${grade.id}`, yearId)}
+              className="flex items-center justify-between p-4 rounded-lg border border-slate-200 bg-white hover:border-indigo-300 hover:shadow-sm transition-all group"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-lg bg-indigo-50 flex items-center justify-center">
+                  <School className="h-4 w-4 text-indigo-600" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-slate-900">{grade.level_name}</p>
+                  <p className="text-[10px] text-slate-400">{grade.education_level || 'Not specified'}</p>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-slate-500 transition-colors" />
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <div className="flex flex-col items-center justify-center py-16 text-center border rounded-lg border-slate-200">
+          <School className="h-8 w-8 text-slate-300 mb-2" />
+          <p className="text-sm font-medium text-slate-900">No grades configured</p>
+          <p className="text-xs text-slate-400 mt-1">Set up grades in Academic Setup first</p>
+          <Link
+            href="/admin/academic/setup/grades"
+            className="inline-block mt-3 text-xs font-medium text-indigo-600 hover:underline"
+          >
+            Configure grades →
+          </Link>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default async function OperationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ year?: string }>;
+  searchParams: Promise<{ year?: string; module?: string }>;
 }) {
   const { allYears, currentYear } = await getAcademicShellData();
-  const { year: selectedYearId } = await searchParams;
+  const { year: selectedYearId, module: selectedModule } = await searchParams;
 
   if (allYears.length === 0) {
     return (
@@ -90,42 +136,20 @@ export default async function OperationsPage({
   }
 
   if (!selectedYearId) {
+    if (currentYear) {
+      redirect(`/admin/operations?year=${currentYear.id}`);
+    }
+    // No active year — force user to pick one via the top-bar dropdown
     return (
-      <div className="max-w-2xl mx-auto px-6 py-12">
-        <div className="mb-8">
-          <h1 className="text-base font-semibold text-slate-900">Operations</h1>
-          <p className="text-xs text-slate-400 mt-1">Select an academic year</p>
-        </div>
-
-        <div className="space-y-2">
-          {allYears.map((year) => {
-            const phase = PHASE_CONFIG[year.status || 'PLANNING'];
-            return (
-              <Link
-                key={year.id}
-                href={`/admin/operations?year=${year.id}`}
-                className="flex items-center justify-between p-4 rounded-lg border border-slate-200 bg-white hover:border-indigo-600 transition-colors group"
-              >
-                <div className="flex items-center gap-3">
-                  <Calendar className="h-4 w-4 text-slate-400" />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm font-medium text-slate-900">{year.label}</span>
-                      {year.is_current && (
-                        <span className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Current</span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 mt-1">
-                      <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded ${phase.bg} ${phase.text}`}>
-                        {phase.label}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight className="h-4 w-4 text-slate-300 transition-transform group-hover:translate-x-0.5" />
-              </Link>
-            );
-          })}
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="text-center">
+          <div className="w-12 h-12 mx-auto mb-4 rounded-full flex items-center justify-center bg-amber-50">
+            <Calendar className="h-5 w-5 text-amber-600" />
+          </div>
+          <h2 className="text-sm font-medium text-slate-900">No active academic year</h2>
+          <p className="text-xs text-slate-400 mt-1 max-w-sm">
+            Select an academic year from the dropdown above to access operations.
+          </p>
         </div>
       </div>
     );
@@ -134,15 +158,14 @@ export default async function OperationsPage({
   const isValid = allYears.some(y => y.id === selectedYearId);
   if (!isValid) redirect('/admin/operations');
 
-  const grades = await getCachedGrades();
-
   return (
     <div className="max-w-6xl mx-auto px-6 py-8">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-
-        <div className="lg:col-span-2">
+      {selectedModule === 'grades' ? (
+        <InlineGradesView yearId={selectedYearId} />
+      ) : (
+        <>
           <h2 className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-3">Modules</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
             {MODULES.map((mod) => {
               const Icon = mod.icon;
               const isActive = mod.status === 'active' && 'getHref' in mod;
@@ -176,32 +199,8 @@ export default async function OperationsPage({
               );
             })}
           </div>
-        </div>
-
-        <div>
-          <h2 className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-3">Quick Access</h2>
-          <div className="border border-slate-200 rounded-lg overflow-hidden bg-white">
-            <div className="divide-y divide-slate-200">
-              {grades.length > 0 ? (
-                grades.map((grade) => (
-                  <Link
-                    key={grade.id}
-                    href={withYear(`/admin/operations/grades/${grade.id}`, selectedYearId)}
-                    className="flex items-center justify-between px-4 py-2.5 hover:bg-slate-50 transition-colors"
-                  >
-                    <span className="text-sm text-slate-900">{grade.level_name}</span>
-                    <ChevronRight className="h-3 w-3 text-slate-300" />
-                  </Link>
-                ))
-              ) : (
-                <div className="px-4 py-6 text-center">
-                  <p className="text-xs text-slate-400">No grades</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }

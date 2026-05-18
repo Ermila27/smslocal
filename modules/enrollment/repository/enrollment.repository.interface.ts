@@ -8,16 +8,6 @@ import type {
 } from '../types/enrollment.types';
 
 export interface IEnrollmentRepository {
-  getCurrentAcademicYearWithTerms(): Promise<{
-    year: { id: string; label: string; status: string };
-    terms: Array<{ id: string; status: string | null; term_number: number }>;
-  } | null>;
-
-  getSectionAcademicYear(section_id: string): Promise<{
-    section_id: string;
-    academic_year_id: string;
-  } | null>;
-
   findByStudentAndYear(
     student_id: string,
     academic_year_id: string
@@ -27,11 +17,7 @@ export interface IEnrollmentRepository {
 
   getSectionsByGradeWithCapacity(grade_id: string, academic_year_id: string): Promise<SectionCapacity[]>;
 
-  getAvailableGrades(): Promise<Array<{
-    id: string;
-    level_name: string;
-    display_order: number;
-  }>>;
+  getSectionsByGradesWithCapacity(grade_ids: string[], academic_year_id: string): Promise<Record<string, SectionCapacity[]>>;
 
   createEnrollment(dto: {
     student_id: string;

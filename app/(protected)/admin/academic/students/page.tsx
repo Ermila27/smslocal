@@ -46,7 +46,7 @@ export default function StudentsPage() {
     queryFn: () => getPaginatedStudentsAction(queryParams),
     select: (res) => {
       if (res.success && res.data) return res.data;
-      throw new Error(res.error || 'Failed to load students');
+      throw new Error(res.error?.message || 'Failed to load students');
     },
     staleTime: 5 * 60 * 1000,
     placeholderData: (previousData) => previousData,

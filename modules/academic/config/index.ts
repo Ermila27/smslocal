@@ -16,3 +16,6 @@ export type {
   Role,
   Resource,
 } from './rbac.config';
+
+export { ACADEMIC_STATUS_CONFIG } from './academic-status.config';
+export type { AcademicStatusKey } from './academic-status.config';

@@ -17,21 +17,14 @@ import { queryKeys } from '@/lib/query-keys';
 import {
   Calendar, Loader2, ArrowRight,
   Clock, Play, FileText, Lock,
-  AlertCircle, CheckCircle2, Info,
+  AlertCircle, CheckCircle2, Info, AlertTriangle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ACADEMIC_STATUS_CONFIG } from '@/modules/academic/config/academic-status.config';
 
 
 type YearStatus = 'PLANNING' | 'REGISTRATION' | 'ACTIVE' | 'FINALIZED' | 'ARCHIVED';
 type TermStatus = 'upcoming' | 'active' | 'grading' | 'closed';
-
-const STATUS_META: Record<string, { label: string; classes: string; dot: string }> = {
-  PLANNING:     { label: 'Planning',     classes: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
-  REGISTRATION: { label: 'Registration', classes: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
-  ACTIVE:       { label: 'Active',       classes: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
-  FINALIZED:    { label: 'Finalized',    classes: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' },
-  ARCHIVED:     { label: 'Archived',     classes: 'bg-slate-50 text-slate-500 border-slate-200', dot: 'bg-slate-300' },
-};
 
 const NEXT_STATUS: Record<string, YearStatus | null> = {
   PLANNING: 'REGISTRATION', REGISTRATION: 'ACTIVE',
@@ -53,7 +46,7 @@ const TERM_TRANSITIONS: Record<string, Array<{ next: TermStatus; label: string; 
 };
 
 function StatusBadge({ status, size = 'md' }: { status: string; size?: 'sm' | 'md' }) {
-  const m = STATUS_META[status];
+  const m = ACADEMIC_STATUS_CONFIG[status as keyof typeof ACADEMIC_STATUS_CONFIG];
   if (!m) return null;
   const padding = size === 'sm' ? 'px-2 py-0.5 text-[10px]' : 'px-2.5 py-1 text-xs';
   const dotSize = size === 'sm' ? 'h-1 w-1' : 'h-1.5 w-1.5';
@@ -130,7 +123,15 @@ function TermCard({ term, onUpdate, isPending, hasActiveTerm, isActivatingTerm }
   );
 }
 
-export function YearDetailsView() {
+export function YearDetailsView({
+  initialYear,
+  initialActiveYear,
+  initialAllYears,
+}: {
+  initialYear: AcademicYear;
+  initialActiveYear: AcademicYear | null;
+  initialAllYears: AcademicYear[];
+}) {
   const params = useParams();
   const yearId = params.yearId as string;
   const queryClient = useQueryClient();
@@ -138,22 +139,24 @@ export function YearDetailsView() {
 
   const [modal, setModal] = useState({ open: false, targetStatus: null as YearStatus | null, confirmInput: '' });
 
-  // Fetch Year Data
-  const { data: allYears, isLoading: loadingYear } = useQuery({
+  // Fetch Year Data (seeded from server to avoid double-fetch)
+  const { data: allYears, isLoading: loadingYear, isError: yearsLoadError, refetch } = useQuery({
     queryKey: queryKeys.academic.years,
     queryFn: async () => {
       const res = await getAllAcademicYearsAction();
       if (!res.success) throw new Error(res.error?.message ?? 'Failed to load years');
       return res.data as AcademicYear[];
     },
+    initialData: initialAllYears,
     staleTime: 30 * 60 * 1000,
   });
 
-  const year = allYears?.find(y => y.id === yearId) ?? null;
-  const activeYear = allYears?.find(y => y.status === 'ACTIVE') ?? null;
+  const yearsLoadFailed = yearsLoadError && !allYears;
+  const year = allYears?.find(y => y.id === yearId) ?? initialYear;
+  const activeYear = allYears?.find(y => y.status === 'ACTIVE') ?? initialActiveYear;
 
   // Fetch Terms Data
-  const { data: terms = [], isLoading: loadingTerms } = useQuery({
+  const { data: terms = [], isLoading: loadingTerms, isError: termsError } = useQuery({
     queryKey: queryKeys.academic.terms(yearId),
     queryFn: async () => {
       const res = await getTermsByAcademicYearAction(yearId);
@@ -267,6 +270,22 @@ export function YearDetailsView() {
     );
   }
 
+  if (yearsLoadFailed) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
+        <AlertTriangle className="h-12 w-12 text-red-300" />
+        <p className="text-sm font-medium text-slate-700">Failed to load academic years</p>
+        <p className="text-xs text-slate-500">A network or server error occurred.</p>
+        <button onClick={() => refetch()} className="px-4 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-md transition-colors cursor-pointer">
+          Retry
+        </button>
+        <Link href="/admin/academic/setup/years" className="text-xs text-slate-400 hover:text-slate-600 underline">
+          ← Back to Years
+        </Link>
+      </div>
+    );
+  }
+
   if (!year) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-4">
@@ -283,7 +302,7 @@ export function YearDetailsView() {
   const isActivatingTerm = updateTermMutation.isPending && updateTermMutation.variables?.status === 'active';
 
   const nextStatus = NEXT_STATUS[year.status];
-  const statusMeta = STATUS_META[year.status];
+  const statusMeta = ACADEMIC_STATUS_CONFIG[year.status as keyof typeof ACADEMIC_STATUS_CONFIG];
   const transitionBlockedByActive = nextStatus === 'ACTIVE' && activeYear && activeYear.id !== year.id;
 
   return (
@@ -364,7 +383,13 @@ export function YearDetailsView() {
             <p className="text-xs text-slate-400 mt-0.5">Manage academic terms and their operational status</p>
           </div>
 
-          {terms.length === 0 ? (
+          {termsError && !loadingTerms ? (
+            <div className="bg-white rounded-xl border border-red-200 shadow-sm p-8 text-center">
+              <AlertCircle className="h-10 w-10 text-red-400 mx-auto mb-3" />
+              <p className="text-sm font-medium text-slate-700 mb-1">Failed to load terms</p>
+              <p className="text-xs text-slate-500">Could not retrieve term data for {year.label}.</p>
+            </div>
+          ) : terms.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-8 text-center">
                 <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-indigo-50 mb-4">
@@ -430,8 +455,8 @@ export function YearDetailsView() {
               </div>
               <p className="text-sm text-slate-600">
                 Transition <strong className="text-slate-900">{year.label}</strong> to{' '}
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs ${STATUS_META[modal.targetStatus!].classes}`}>
-                  {STATUS_META[modal.targetStatus!].label}
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs ${ACADEMIC_STATUS_CONFIG[modal.targetStatus! as keyof typeof ACADEMIC_STATUS_CONFIG].classes}`}>
+                  {ACADEMIC_STATUS_CONFIG[modal.targetStatus! as keyof typeof ACADEMIC_STATUS_CONFIG].label}
                 </span>?
               </p>
               <div className="space-y-2">

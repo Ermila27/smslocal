@@ -23,23 +23,16 @@ import {
   toEthiopianLabel,
   getAcademicYearSuggestions,
 } from '@/lib/ethio-calendar';
+import { ACADEMIC_STATUS_CONFIG } from '@/modules/academic/config/academic-status.config';
 import { cn } from '@/lib/utils';
 import { Input } from '@/shared/components/ui';
-
-const STATUS_META: Record<string, { label: string; classes: string; dot: string }> = {
-  PLANNING:     { label: 'Planning',     classes: 'bg-slate-100 text-slate-600 border-slate-200', dot: 'bg-slate-400' },
-  REGISTRATION: { label: 'Registration', classes: 'bg-blue-50 text-blue-700 border-blue-200', dot: 'bg-blue-500' },
-  ACTIVE:       { label: 'Active',       classes: 'bg-emerald-50 text-emerald-700 border-emerald-200', dot: 'bg-emerald-500' },
-  FINALIZED:    { label: 'Finalized',    classes: 'bg-amber-50 text-amber-700 border-amber-200', dot: 'bg-amber-500' },
-  ARCHIVED:     { label: 'Archived',     classes: 'bg-slate-50 text-slate-500 border-slate-200', dot: 'bg-slate-300' },
-};
 
 const STATUS_ORDER: Record<string, number> = {
   ACTIVE: 0, REGISTRATION: 1, PLANNING: 2, FINALIZED: 3, ARCHIVED: 4,
 };
 
 function StatusBadge({ status }: { status: string }) {
-  const m = STATUS_META[status];
+  const m = ACADEMIC_STATUS_CONFIG[status as keyof typeof ACADEMIC_STATUS_CONFIG];
   if (!m) return <span className="px-2 py-0.5 rounded-full text-[11px] border bg-slate-100 text-slate-500 font-medium">{status}</span>;
   return (
     <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border shadow-sm transition-all ${m.classes}`}>
@@ -52,7 +45,7 @@ function StatusBadge({ status }: { status: string }) {
 export function AcademicYearsView() {
   const queryClient = useQueryClient();
   
-  const { data: yearsResult, isLoading: isSystemLoading } = useQuery({
+  const { data: yearsResult, isLoading: isSystemLoading, isError: yearsError, refetch } = useQuery({
     queryKey: queryKeys.academic.years,
     queryFn: async () => {
       const res = await getAllAcademicYearsAction();
@@ -187,6 +180,24 @@ export function AcademicYearsView() {
             </div>
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (yearsError) {
+    return (
+      <div className="bg-white border border-red-200 rounded-md p-6 text-center">
+        <div className="mx-auto mb-3 h-10 w-10 rounded-full bg-red-50 flex items-center justify-center">
+          <AlertTriangle className="h-5 w-5 text-red-500" />
+        </div>
+        <p className="text-sm font-medium text-slate-700 mb-1">Failed to load academic years</p>
+        <p className="text-xs text-slate-500 mb-4">A network or server error occurred. Please try again.</p>
+        <button
+          onClick={() => refetch()}
+          className="px-4 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-md transition-colors cursor-pointer"
+        >
+          Retry
+        </button>
       </div>
     );
   }

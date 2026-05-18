@@ -7,13 +7,13 @@ import { EnrollmentRepository } from '@/infrastructure/supabase/repositories/enr
 import { EnrollmentService } from '@/modules/enrollment/service/enrollment.service';
 import {
   ArrowLeft, LayoutGrid, ChevronRight, Layers, Users, Calendar,
-  UserPlus, ExternalLink,
+  UserPlus, ExternalLink, ClipboardCheck,
 } from 'lucide-react';
 
 const academicRepo = new AcademicRepository();
 const academicService = new AcademicService(academicRepo);
 const enrollmentRepo = new EnrollmentRepository();
-const enrollmentService = new EnrollmentService(enrollmentRepo);
+const enrollmentService = new EnrollmentService(enrollmentRepo, academicRepo);
 
 function withYear(path: string, yearId: string): string {
   const [base, query] = path.split('?');
@@ -47,7 +47,7 @@ export default async function OperationsSectionDetailsPage({
     enrollmentService.getEnrollmentsBySection(sectionId),
   ]);
 
-  if (!grade) redirect(withYear('/admin/operations/grades', yearId));
+  if (!grade) redirect(`/admin/operations?year=${yearId}`);
   if (!section) redirect(withYear(`/admin/operations/grades/${gradeId}`, yearId));
   if (section.grade_id !== gradeId || section.academic_year_id !== yearId) {
     redirect(withYear(`/admin/operations/grades/${gradeId}`, yearId));
@@ -110,6 +110,13 @@ export default async function OperationsSectionDetailsPage({
               >
                 <UserPlus className="h-3.5 w-3.5" />
                 Enroll Student
+              </Link>
+              <Link
+                href={withYear(`/admin/operations/grades/${grade.id}/sections/${section.id}/review`, yearId)}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                <ClipboardCheck className="h-3.5 w-3.5" />
+                Review Readiness
               </Link>
               <Link
                 href={withYear(`/admin/operations/grades/${grade.id}/sections/${section.id}/assignments`, yearId)}

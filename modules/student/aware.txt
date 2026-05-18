@@ -1,24 +1,74 @@
-Student Routes Implemented
-/admin/students
-├── page.tsx                           ← List all students
-├── /new
-│   └── page.tsx                       ← Register new student
-└── /[id]
-    ├── page.tsx                       ← Redirects to profile
-    ├── profile
-    │   └── page.tsx                   ← Student profile with guardians
-    ├── edit
-    │   └── page.tsx                   ← Edit student info
-    └── enrollments
-        ├── page.tsx                   ← Enrollment history
-        └── /new
-            └── page.tsx               ← Enroll student (placeholder)
-Features in pages:
-- Student list with search, gender filter, and stats
-- Registration form with Ethiopian naming + guardian management
-- Profile page showing student info, guardians, enrollment status
-- Edit page for updating student information
-- Enrollment placeholder pages (ready for enrollment module)
-Next steps:
-1. Implement the Enrollment module (/modules/enrollment/) for the actual enrollment functionality
-2. The enrollment pages are placeholders - they show a "coming soon" message
+Flow A: Teacher Dashboard → Assignment List
+GET /teacher/grading
+  │
+  ├─ getTeacherWorkload(staffId)
+  │    │
+  │    ├─ 1. academicRepo.getCurrentAcademicYear()
+  │    │      DB: academic_years WHERE is_current = true  → year
+  │    │
+  │    ├─ 2. academicRepo.getSectionsByAcademicYear(year.id)
+  │    │      DB: sections WHERE academic_year_id = year.id  → sections[]
+  │    │
+  │    ├─ 3. sectionIds = sections.map(s => s.id)
+  │    │
+  │    └─ 4. assignmentRepo.getAssignmentsByTeacher(teacherId, sectionIds)
+  │           DB: teaching_assignments
+  │               WHERE staff_id = teacherId
+  │               AND   is_active = true          ← soft-delete guard
+  │               AND   section_id IN (sectionIds) ← year filter
+  │
+  └─ Render: assignment cards (subject name, grade, section)
+Flow B: Mark Entry Page (click an assignment card)
+GET /teacher/grading/[assignmentId]
+  │
+  ├─ getMarkEntryContext(assignmentId)
+  │    │
+  │    ├─ 1. getAcademicShellData()
+  │    │      DB: academic_years WHERE is_current = true  → currentYear
+  │    │
+  │    ├─ 2. academicRepo.getActiveTermByAcademicYear(currentYear.id)
+  │    │      DB: terms WHERE academic_year_id = ? AND status = 'active'  → activeTerm
+  │    │
+  │    └─ 3. GradingService.getMarkEntryContext({ assignmentId, termId })
+  │           │
+  │           ├─ assignmentRepo.findById(assignmentId)
+  │           │    DB: teaching_assignments WHERE id = ?  ← NO year filter
+  │           │
+  │           ├─ academicRepo.getGradeSubjectById(assignment.grade_subject_id)
+  │           │
+  │           ├─ assessmentRepo.getComponentsByScheme(schemeId)
+  │           │    → CAT1, Mid Exam, Final Exam, etc.
+  │           │
+  │           ├─ enrollmentRepo.getEnrollmentsBySection(assignment.section_id)
+  │           │    DB: enrollments WHERE section_id = ? AND status = 'Active'
+  │           │
+  │           ├─ gradingRepo.getMarksByTerm(assignmentId, termId)
+  │           │    → existing marks for this term
+  │           │
+  │           └─ assignmentRepo.getAssignmentsBySection(section_id)
+  │                → display metadata (subject name, section label)
+  │
+  └─ Render: MarkEntryGrid (students × components spreadsheet)
+Flow C: Save Marks (teacher submits)
+saveMarksAction(payload)
+  │
+  ├─ Auth: verify role === 'teacher'
+  │
+  └─ GradingService.saveMarks(input, currentTeacherId)
+       │
+       ├─ assignmentRepo.findById(input.teachingAssignmentId)
+       ├─ CHECK: assignment.staff_id === currentTeacherId     ← ownership
+       ├─ academicRepo.getTermById(input.termId)
+       ├─ CHECK: term.is_locked === false                      ← term not locked
+       ├─ assessmentRepo.getComponentWithStats(input.componentId)
+       ├─ ensureScoreInRange(score, maxMark)                   ← score ≤ max
+       ├─ ensureAbsentConsistency(score, status)               ← absent → no score
+       ├─ normalizeMark → (rawScore, markStatus)
+       │
+       └─ gradingRepo.saveMarks(payload)
+            UPSERT ON CONFLICT(enrollment_id, assignment_id, component_id, term_id)
+How the year context flows:
+is_current=true (year)
+    → sections.academic_year_id = year.id
+        → teaching_assignments.section_id IN (sectionIds)   [Dashboard]
+        → terms.academic_year_id = year.id     

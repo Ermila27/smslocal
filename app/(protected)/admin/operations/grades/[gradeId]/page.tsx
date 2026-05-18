@@ -4,10 +4,6 @@ import { AcademicRepository } from '@/infrastructure/supabase/repositories/acade
 import { AcademicService } from '@/modules/academic/service/academic.service';
 import { OperationGradeView } from './operation-grade-view';
 
-function withYear(path: string, yearId: string): string {
-  return `${path}?year=${yearId}`;
-}
-
 export default async function OperationGradePage({
   params,
   searchParams,
@@ -32,7 +28,7 @@ export default async function OperationGradePage({
     service.getSectionsByGrade(gradeId, yearId),
   ]);
 
-  if (!grade) redirect(withYear('/admin/operations/grades', yearId));
+  if (!grade) redirect(`/admin/operations?year=${yearId}`);
 
   const selectedYear = allYears.find(y => y.id === yearId)!;
 

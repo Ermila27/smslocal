@@ -45,7 +45,7 @@ export const handleError = (error: unknown): AppErrorResult => {
   if (error instanceof Error) {
     const msg = error.message.toLowerCase();
 
-    if (msg.includes('fetch failed') || msg.includes('failed to fetch') || msg.includes('network')) {
+    if (msg.includes('fetch failed') || msg.includes('network') || msg.includes('econnrefused') || msg.includes('enotfound') || msg.includes('etimedout')) {
       return {
         code: 'INTERNAL_ERROR',
         message: 'Unable to connect to the server. Please check your internet connection.',

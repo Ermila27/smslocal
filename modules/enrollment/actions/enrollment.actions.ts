@@ -2,6 +2,7 @@
 
 import { EnrollmentService } from '../service/enrollment.service';
 import { EnrollmentRepository } from '@/infrastructure/supabase/repositories/enrollment.repository';
+import { AcademicRepository } from '@/infrastructure/supabase/repositories/academic.repository';
 import { enrollmentValidation } from '../validation/enrollment.schema';
 import { handleError } from '@/core/errors';
 import type {
@@ -14,18 +15,20 @@ import type {
   EnrollmentWithDetails,
 } from '../types/enrollment.types';
 
-const repository = new EnrollmentRepository();
-const service = new EnrollmentService(repository);
+const enrollmentRepo = new EnrollmentRepository();
+const academicRepo = new AcademicRepository();
+const service = new EnrollmentService(enrollmentRepo, academicRepo);
 
 export async function enrollStudentAction(
   dto: CreateEnrollmentDto
 ): Promise<EnrollStudentResponse> {
   try {
     const validated = enrollmentValidation.createEnrollment.parse(dto);
-    return await service.enrollStudent(validated);
+    const result = await service.enrollStudent(validated);
+    return { success: true, data: result, message: 'Student successfully enrolled.' };
   } catch (error: unknown) {
     const handled = handleError(error);
-    return { success: false, error: handled.message };
+    return { success: false, error: handled };
   }
 }
 
@@ -39,7 +42,7 @@ export async function getEnrollmentSuggestionsAction(
     return { success: true, data: suggestion };
   } catch (error: unknown) {
     const handled = handleError(error);
-    return { success: false, error: handled.message };
+    return { success: false, error: handled };
   }
 }
 
@@ -52,7 +55,7 @@ export async function updateEnrollmentStatusAction(
     return { success: true, message: 'Enrollment status updated to Withdrawn.' };
   } catch (error: unknown) {
     const handled = handleError(error);
-    return { success: false, error: handled.message };
+    return { success: false, error: handled };
   }
 }
 
@@ -65,7 +68,7 @@ export async function getEnrollmentsBySectionAction(
     return { success: true, data: enrollments };
   } catch (error: unknown) {
     const handled = handleError(error);
-    return { success: false, error: handled.message };
+    return { success: false, error: handled };
   }
 }
 
@@ -78,8 +81,6 @@ export async function getStudentEnrollmentsAction(
     return { success: true, data: enrollments };
   } catch (error: unknown) {
     const handled = handleError(error);
-    return { success: false, error: handled.message };
+    return { success: false, error: handled };
   }
 }
-
-

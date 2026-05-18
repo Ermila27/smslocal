@@ -4,6 +4,8 @@ import { getAcademicShellData } from '@/modules/academic/data/get-academic-conte
 import { YearDetailsView } from './year-details-view';
 import { Loader2 } from 'lucide-react';
 
+import type { AcademicYear } from '@/modules/academic/types/academic.types';
+
 export default async function YearDetailsPage({
   params,
 }: {
@@ -12,10 +14,12 @@ export default async function YearDetailsPage({
   const { yearId } = await params;
   const { allYears } = await getAcademicShellData();
 
-  const yearExists = allYears.some((y) => y.id === yearId);
-  if (!yearExists) {
+  const year = allYears.find((y) => y.id === yearId) ?? null;
+  if (!year) {
     redirect('/admin/academic/setup/years');
   }
+
+  const activeYear = allYears.find((y) => y.status === 'ACTIVE') ?? null;
 
   return (
     <Suspense fallback={
@@ -26,7 +30,11 @@ export default async function YearDetailsPage({
         </div>
       </div>
     }>
-      <YearDetailsView />
+      <YearDetailsView
+        initialYear={year as AcademicYear}
+        initialActiveYear={activeYear as AcademicYear | null}
+        initialAllYears={allYears as AcademicYear[]}
+      />
     </Suspense>
   );
 }

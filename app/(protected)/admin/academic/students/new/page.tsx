@@ -1,13 +1,12 @@
 'use client';
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import React, { useState, useMemo } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { createStudentAction } from '@/modules/student/actions/student.actions';
 import type { CreateStudentDto } from '@/modules/student/types/student.types';
 import { studentValidation } from '@/modules/student/validation/student.schema';
-import { getAllAcademicYearsAction } from '@/modules/academic/actions';
 import { queryKeys } from '@/lib/query-keys';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
@@ -39,31 +38,7 @@ export default function NewStudentPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
-  const urlYearId = searchParams?.get('yearId') || null;
   const redirectUrl = searchParams?.get('redirect') || null;
-  const hasRedirect = useRef(!!redirectUrl);
-
-  const { data: years = [], isLoading: loadingYears } = useQuery({
-    queryKey: queryKeys.academic.years,
-    queryFn: getAllAcademicYearsAction,
-    select: (result) => {
-      if (result.success && Array.isArray(result.data)) {
-        return result.data as { id: string; label: string; status: string; is_current: boolean }[];
-      }
-      return [];
-    },
-  });
-  
-  const selectedYearId = urlYearId || years[0]?.id || null;
-  
-  useEffect(() => {
-    if (!loadingYears && years.length === 0) {
-      window.location.href = '/admin/academic/setup/years';
-    } else if (!loadingYears && years.length > 0 && !urlYearId && !hasRedirect.current) {
-      const firstYear = years[0];
-      router.push(`/admin/academic/students/new?yearId=${firstYear.id}`);
-    }
-  }, [loadingYears, years, urlYearId, router]);
   
   const [formData, setFormData] = useState({
     first_name: '',
@@ -92,7 +67,7 @@ export default function NewStudentPage() {
     onSuccess: (result) => {
       if (result.success) {
         toast.success(result.message || 'Student registered successfully');
-        queryClient.invalidateQueries({ queryKey: ['students'] });
+        queryClient.invalidateQueries({ queryKey: queryKeys.academic.students.all });
         if (redirectUrl && result.student?.id) {
           const separator = redirectUrl.includes('?') ? '&' : '?';
           router.push(`${redirectUrl}${separator}student=${result.student.id}`);
@@ -100,7 +75,7 @@ export default function NewStudentPage() {
           router.push(`/admin/academic/students/${result.student?.id}/profile`);
         }
       } else {
-        toast.error(result.error || 'Failed to register student');
+        toast.error(result.error?.message || 'Failed to register student');
       }
     },
   });
@@ -179,9 +154,6 @@ export default function NewStudentPage() {
     createMutation.mutate(parsed.data);
   };
 
-  // Get current year for display
-  const currentYear = years.find(y => y.is_current)?.label || years[0]?.label || '';
-
   return (
     <div className="h-full bg-slate-50">
       {/* Header - Minimal Enterprise */}
@@ -191,9 +163,6 @@ export default function NewStudentPage() {
           <Link href="/admin/academic/students" className="hover:text-slate-800">Registry</Link>
           <ChevronRight className="h-3 w-3" />
           <span className="text-slate-800 font-medium">New Student</span>
-        </div>
-        <div className="text-xs text-slate-400">
-          Academic Year: <span className="font-medium text-slate-600">{currentYear}</span>
         </div>
       </div>
 

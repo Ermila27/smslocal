@@ -338,6 +338,8 @@ BEGIN
     END IF;
 
     -- 2. VALIDATION
+    -- TODO: Add sequence validation (PLANNING→REGISTRATION→ACTIVE→FINALIZED→ARCHIVED)
+    -- See transition_term_status for the pattern (lines 435-441)
     IF p_new_status = 'REGISTRATION' THEN
         
         IF NOT fn_can_open_registration(p_year_id) THEN
@@ -463,8 +465,10 @@ BEGIN
     END IF;
 
     -- 6. APPLY UPDATE
+    -- Auto-lock when term is closed
     UPDATE terms
     SET status = p_new_status,
+        is_locked = CASE WHEN p_new_status = 'closed' THEN true ELSE is_locked END,
         updated_at = NOW()
     WHERE id = p_term_id;
 

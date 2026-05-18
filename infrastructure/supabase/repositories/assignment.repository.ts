@@ -1,4 +1,4 @@
-import { supabaseAdmin } from '../admin';
+import { createSupabaseServerClient } from '../server';
 
 import type { ITeachingAssignmentRepository } from '@/modules/assignments/repository/assignment.repository.interface';
 
@@ -18,6 +18,10 @@ import type { Database } from '../autoDbTypes';
 export class TeachingAssignmentRepository
   implements ITeachingAssignmentRepository
 {
+  private async getClient() {
+    return createSupabaseServerClient();
+  }
+
   async create(
     data: CreateTeachingAssignmentDto
   ): Promise<TeachingAssignmentRow> {
@@ -28,7 +32,7 @@ export class TeachingAssignmentRepository
       created_by: data.created_by ?? null,
     };
 
-    const { data: assignment, error } = await supabaseAdmin
+    const { data: assignment, error } = await (await this.getClient())
       .from('teaching_assignments')
       .insert(payload)
       .select('*')
@@ -50,7 +54,7 @@ export class TeachingAssignmentRepository
   async deactivateAssignment(
     assignmentId: string
   ): Promise<void> {
-    const { error } = await supabaseAdmin
+    const { error } = await (await this.getClient())
       .from('teaching_assignments')
       .update({
         is_active: false,
@@ -69,7 +73,7 @@ export class TeachingAssignmentRepository
   async findById(
     assignmentId: string
   ): Promise<TeachingAssignmentRow | null> {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await (await this.getClient())
       .from('teaching_assignments')
       .select('*')
       .eq('id', assignmentId)
@@ -87,7 +91,7 @@ export class TeachingAssignmentRepository
   async findActiveAssignment(
     params: TeachingAssignmentLookupParams
   ): Promise<TeachingAssignmentRow | null> {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await (await this.getClient())
       .from('teaching_assignments')
       .select('*')
       .eq('grade_subject_id', params.grade_subject_id)
@@ -107,7 +111,7 @@ export class TeachingAssignmentRepository
   async getAssignmentsBySection(
     sectionId: string
   ): Promise<TeachingAssignmentDetails[]> {
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await (await this.getClient())
       .from('teaching_assignments')
       .select(`
         id,
@@ -125,7 +129,7 @@ export class TeachingAssignmentRepository
           label
         ),
 
-        staff:staff (
+        staff:staff!teaching_assignments_staff_id_fkey (
           id,
           first_name,
           middle_name,
@@ -168,7 +172,7 @@ export class TeachingAssignmentRepository
       return [];
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await (await this.getClient())
       .from('teaching_assignments')
       .select(`
         id,
@@ -186,7 +190,7 @@ export class TeachingAssignmentRepository
           label
         ),
 
-        staff:staff (
+        staff:staff!teaching_assignments_staff_id_fkey (
           id,
           first_name,
           middle_name,
@@ -223,9 +227,10 @@ export class TeachingAssignmentRepository
   }
 
   async getAssignmentsByTeacher(
-    teacherId: string
+    teacherId: string,
+    sectionIds?: string[]
   ): Promise<TeachingAssignmentDetails[]> {
-    const { data, error } = await supabaseAdmin
+    let query = (await this.getClient())
       .from('teaching_assignments')
       .select(`
         id,
@@ -243,7 +248,7 @@ export class TeachingAssignmentRepository
           label
         ),
 
-        staff:staff (
+        staff:staff!teaching_assignments_staff_id_fkey (
           id,
           first_name,
           middle_name,
@@ -267,8 +272,13 @@ export class TeachingAssignmentRepository
         )
       `)
       .eq('staff_id', teacherId)
-      .eq('is_active', true)
-      .order('created_at', { ascending: true });
+      .eq('is_active', true);
+
+    if (sectionIds && sectionIds.length > 0) {
+      query = query.in('section_id', sectionIds);
+    }
+
+    const { data, error } = await query.order('created_at', { ascending: true });
 
     if (error) {
       throw new Error(
@@ -282,7 +292,7 @@ export class TeachingAssignmentRepository
   async countTeacherAssignments(
     teacherId: string
   ): Promise<number> {
-    const { count, error } = await supabaseAdmin
+    const { count, error } = await (await this.getClient())
       .from('teaching_assignments')
       .select('*', { count: 'exact', head: true })
       .eq('staff_id', teacherId)
@@ -300,7 +310,7 @@ export class TeachingAssignmentRepository
   async getSectionTeachingRows(
     sectionId: string
   ): Promise<SectionTeachingAssignmentRow[]> {
-    const { data: section, error: sectionError } = await supabaseAdmin
+    const { data: section, error: sectionError } = await (await this.getClient())
       .from('sections')
       .select('id, grade_id, academic_year_id')
       .eq('id', sectionId)
@@ -316,39 +326,41 @@ export class TeachingAssignmentRepository
       throw new Error('Section not found');
     }
 
-    const { data: gradeSubjects, error: gradeSubjectsError } =
-      await supabaseAdmin
-        .from('grade_subject_schemes')
-        .select(`
-          id,
-          subject:subjects (
+    const supabase = await this.getClient();
+
+    const [{ data: gradeSubjects, error: gradeSubjectsError }, { data: assignments, error: assignmentsError }] =
+      await Promise.all([
+        supabase
+          .from('grade_subject_schemes')
+          .select(`
             id,
-            name,
-            code,
-            category
-          )
-        `)
-        .eq('grade_id', section.grade_id)
-        .eq('academic_year_id', section.academic_year_id)
-        .eq('is_active', true);
+            subject:subjects (
+              id,
+              name,
+              code,
+              category
+            )
+          `)
+          .eq('grade_id', section.grade_id)
+          .eq('academic_year_id', section.academic_year_id)
+          .eq('is_active', true),
+        supabase
+          .from('teaching_assignments')
+          .select(`
+            id,
+            grade_subject_id,
+            staff_id,
+            is_active
+          `)
+          .eq('section_id', sectionId)
+          .eq('is_active', true),
+      ]);
 
     if (gradeSubjectsError) {
       throw new Error(
         `Failed to fetch grade subjects for section: ${gradeSubjectsError.message}`
       );
     }
-
-    const { data: assignments, error: assignmentsError } =
-      await supabaseAdmin
-        .from('teaching_assignments')
-        .select(`
-          id,
-          grade_subject_id,
-          staff_id,
-          is_active
-        `)
-        .eq('section_id', sectionId)
-        .eq('is_active', true);
 
     if (assignmentsError) {
       throw new Error(
@@ -376,12 +388,23 @@ export class TeachingAssignmentRepository
       { first_name: string; middle_name: string | null; last_name: string; staff_id_string: string | null }
     >();
 
+    const workloadByTeacher = new Map<string, number>();
+
     if (teacherIds.length > 0) {
-      const { data: staffRows, error: staffError } =
-        await supabaseAdmin
-          .from('staff')
-          .select('id, first_name, middle_name, last_name, staff_id_string')
-          .in('id', teacherIds);
+      const supabase = await this.getClient();
+
+      const [{ data: staffRows, error: staffError }, { data: workloadRows, error: workloadError }] =
+        await Promise.all([
+          supabase
+            .from('staff')
+            .select('id, first_name, middle_name, last_name, staff_id_string')
+            .in('id', teacherIds),
+          supabase
+            .from('teaching_assignments')
+            .select('staff_id')
+            .eq('is_active', true)
+            .in('staff_id', teacherIds),
+        ]);
 
       if (staffError) {
         throw new Error(
@@ -389,25 +412,14 @@ export class TeachingAssignmentRepository
         );
       }
 
-      for (const staff of staffRows ?? []) {
-        staffById.set(staff.id, staff);
-      }
-    }
-
-    const workloadByTeacher = new Map<string, number>();
-
-    if (teacherIds.length > 0) {
-      const { data: workloadRows, error: workloadError } =
-        await supabaseAdmin
-          .from('teaching_assignments')
-          .select('staff_id')
-          .eq('is_active', true)
-          .in('staff_id', teacherIds);
-
       if (workloadError) {
         throw new Error(
           `Failed to fetch teacher workloads: ${workloadError.message}`
         );
+      }
+
+      for (const staff of staffRows ?? []) {
+        staffById.set(staff.id, staff);
       }
 
       for (const row of workloadRows ?? []) {
@@ -453,7 +465,7 @@ export class TeachingAssignmentRepository
     sectionId: string,
     gradeSubjectId?: string
   ): Promise<TeachingAssignmentDetails[]> {
-    let query = supabaseAdmin
+    let query = (await this.getClient())
       .from('teaching_assignments')
       .select(`
         id,
@@ -471,7 +483,7 @@ export class TeachingAssignmentRepository
           label
         ),
 
-        staff:staff (
+        staff:staff!teaching_assignments_staff_id_fkey (
           id,
           first_name,
           middle_name,

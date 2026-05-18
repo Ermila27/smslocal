@@ -34,7 +34,7 @@ export default function EditStudentPage() {
     queryFn: async () => {
       const res = await getStudentWithGuardiansAction(studentId);
       if (!res.success || !res.data) {
-        throw new Error(res.error || 'Student not found');
+        throw new Error(res.error?.message || 'Student not found');
       }
       return res.data;
     },
@@ -83,7 +83,7 @@ export default function EditStudentPage() {
         queryClient.invalidateQueries({ queryKey: queryKeys.academic.students.detail(studentId) });
         router.push(`/admin/academic/students/${studentId}/profile`);
       } else {
-        toast.error(result.error || 'Failed to update student');
+        toast.error(result.error?.message || 'Failed to update student');
       }
     },
     onError: () => {

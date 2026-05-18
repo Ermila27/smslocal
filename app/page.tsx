@@ -91,34 +91,69 @@ const SchoolHero = () => {
           </div>
 
           {/* Browser Frame */}
-          <div className="relative">
-            <div className="absolute -top-20 left-1/2 -translate-x-1/2 w-full h-64 bg-blue-50/30 rounded-full blur-[100px] -z-10" />
+        <div className="relative group">
+  {/* Ambient glow behind */}
+  <div className="absolute -inset-4 bg-gradient-to-r from-blue-500/20 via-indigo-500/20 to-emerald-500/20 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-opacity duration-700" />
+  
+  {/* Floating orbs */}
+  <div className="absolute -top-24 -right-24 w-64 h-64 bg-blue-400/20 rounded-full blur-[80px] animate-pulse" />
+  <div className="absolute -bottom-32 -left-24 w-80 h-80 bg-indigo-400/20 rounded-full blur-[100px] animate-pulse delay-1000" />
 
-            <div className="relative bg-white rounded-xl shadow-xl border border-slate-200 overflow-hidden">
-              
-              {/* Browser Bar */}
-              <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex items-center">
-                <div className="flex gap-1.5">
-                  <div className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-                  <div className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-                </div>
-                <div className="mx-auto bg-white border border-slate-200 px-3 py-0.5 rounded text-[9px] text-slate-400 font-mono">
-                  app.eldina.edu/dashboard
-                </div>
-              </div>
+  <div className="relative">
+    {/* Shadow stack for depth */}
+    <div className="absolute inset-0 bg-black/5 rounded-2xl blur-xl transform translate-y-4" />
+    <div className="absolute inset-0 bg-black/10 rounded-2xl blur-md transform translate-y-2" />
 
-              {/* Screenshot */}
-              <div className="bg-slate-100 aspect-video w-full relative">
-                <img 
-                  src="/p.png" 
-                  alt="Eldina Academy Dashboard" 
-                  className="w-full h-full object-cover object-top"
-                />
-                <div className="absolute inset-0 ring-1 ring-inset ring-black/5 pointer-events-none" />
-              </div>
-            </div>
+    {/* Browser Window */}
+    <div className="relative bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden transition-all duration-500 group-hover:shadow-3xl group-hover:-translate-y-1">
+      
+      {/* Browser Chrome */}
+      <div className="bg-gradient-to-r from-slate-50 to-white border-b border-slate-200 px-4 py-3 flex items-center">
+        <div className="flex gap-2">
+          <div className="w-3 h-3 rounded-full bg-red-400/80 shadow-sm" />
+          <div className="w-3 h-3 rounded-full bg-yellow-400/80 shadow-sm" />
+          <div className="w-3 h-3 rounded-full bg-green-400/80 shadow-sm" />
+        </div>
+        
+        <div className="flex-1 flex justify-center">
+          <div className="bg-white border border-slate-200 px-4 py-1 rounded-lg text-xs text-slate-500 font-mono flex items-center gap-2 shadow-sm">
+            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span>app.school.edu/dashboard</span>
+            <div className="w-0.5 h-3 bg-slate-200" />
+            <span className="text-emerald-600 text-[10px] font-medium">● Secure</span>
           </div>
+        </div>
+
+        {/* Fake toolbar icons */}
+        <div className="flex gap-1.5 opacity-30">
+          <div className="w-3 h-3 rounded-full bg-slate-300" />
+          <div className="w-3 h-3 rounded-full bg-slate-300" />
+        </div>
+      </div>
+
+      {/* Content Area with Inner Shadow */}
+      <div className="relative bg-gradient-to-b from-slate-100 to-slate-50">
+        <img 
+          src="/p.png" 
+          alt="School Management Dashboard" 
+          className="w-full h-auto object-cover object-top transition-all duration-700 group-hover:scale-[1.02]"
+        />
+        
+        {/* Overlay gradient for depth */}
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-900/5 via-transparent to-transparent pointer-events-none" />
+        
+        {/* Subtle inner border */}
+        <div className="absolute inset-0 ring-1 ring-inset ring-black/5 pointer-events-none rounded-b-2xl" />
+      </div>
+    </div>
+
+    {/* Floating badge - SaaS style */}
+    <div className="absolute -bottom-3 -right-3 bg-white/90 backdrop-blur-sm border border-slate-200 rounded-full px-3 py-1.5 shadow-lg flex items-center gap-2 text-xs font-medium text-slate-700">
+      <div className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+      Live preview
+    </div>
+  </div>
+</div>
 
           {/* Trust Badges */}
           <div className="mt-16 flex flex-wrap justify-center gap-8 border-t border-slate-100 pt-10">
