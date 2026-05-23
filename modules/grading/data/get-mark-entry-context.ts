@@ -6,7 +6,6 @@ import { AcademicRepository } from "@/infrastructure/supabase/repositories/acade
 import { AssessmentRepository } from "@/infrastructure/supabase/repositories/assessment.repository";
 import { EnrollmentRepository } from "@/infrastructure/supabase/repositories/enrollment.repository";
 import type { MarkEntryContext, TermOption } from "../types/grading.types";
-import type { TermStatus } from "@/modules/academic/types/academic.types";
 
 const getService = () => {
   return new GradingService(
@@ -63,7 +62,7 @@ export const getMarkEntryContext = cache(
     const terms: TermOption[] = allTerms.map((t) => ({
       id: t.id,
       termNumber: t.term_number,
-      status: t.status as TermStatus,
+      status: t.status as TermOption['status'],
       isLocked: !!t.is_locked,
     }));
 

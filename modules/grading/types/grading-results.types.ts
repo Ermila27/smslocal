@@ -114,14 +114,21 @@ export type TermFinalizationReadiness = {
   sectionId: string;
   termId: string;
 
+  reviewStatus:
+    | 'READY'
+    | 'INCOMPLETE'
+    | 'INVALID_SETUP';
+
   blockers: {
-    type:
-      | 'TERM_NOT_CLOSED'
-      | 'NO_ENROLLMENTS'
-      | 'NO_ASSIGNMENTS'
-      | 'INCOMPLETE_MARKS'
-      | 'MISSING_SCHEME'
-      | 'ALREADY_FINALIZED';
+      type:
+        | 'TERM_NOT_CLOSED'
+        | 'NO_ENROLLMENTS'
+        | 'NO_ASSIGNMENTS'
+        | 'NO_TERMS'
+        | 'NO_ACTIVE_TERM'
+        | 'INCOMPLETE_MARKS'
+        | 'MISSING_SCHEME'
+        | 'ALREADY_FINALIZED';
 
     message: string;
   }[];
@@ -129,7 +136,7 @@ export type TermFinalizationReadiness = {
   summary: {
     expectedMarks: number;
     actualMarks: number;
-    completionPercent: number;
     missingMarks: number;
+    completionPercent: number;
   };
 };

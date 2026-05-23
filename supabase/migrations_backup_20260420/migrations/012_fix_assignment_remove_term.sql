@@ -14,7 +14,7 @@ CREATE TABLE teaching_assignments (
         REFERENCES grade_subject_schemes(id),
 
     section_id uuid NOT NULL
-        REFERENCES sections(id),
+        REFERENCES sections(id), 
 
     staff_id uuid NOT NULL
         REFERENCES staff(id),

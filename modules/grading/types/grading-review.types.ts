@@ -58,6 +58,8 @@ export interface MissingMarkDetail {
  * Breakdown for one teaching assignment in one term.
  * Each subject appears once per term since marks are term-scoped.
  */
+
+
 export interface SubjectReview {
   taId: string;
   subjectName: string;
@@ -89,6 +91,7 @@ export interface TermReviewOverview {
   id: string;
   label: string;
   status: string;
+  hasResults: boolean;
 }
 
 /* -------------------------------------------------------------------------- */

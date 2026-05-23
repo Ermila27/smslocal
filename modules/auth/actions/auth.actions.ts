@@ -1,5 +1,6 @@
 'use server';
 
+import { redirect } from 'next/navigation';
 import { createSupabaseServerClient } from '@/infrastructure/supabase/server';
 import { supabaseAdmin } from '@/infrastructure/supabase/admin';
 import { AuthService } from '../service/auth.service';
@@ -26,11 +27,11 @@ export async function logoutAction(): Promise<ActionResult<void>> {
     const supabase = await createSupabaseServerClient();
     const authService = new AuthService(supabase);
     await authService.logout();
-    return { success: true };
   } catch (error: unknown) {
     const handled = handleError(error);
     return { success: false, error: handled };
   }
+  redirect('/login');
 }
 
 export async function changePasswordAction(dto: {

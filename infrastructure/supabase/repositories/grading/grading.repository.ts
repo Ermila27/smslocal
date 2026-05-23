@@ -55,6 +55,7 @@ export class SupabaseGradingRepository implements GradingRepository {
         mark_status
       `,
       )
+      .eq("teaching_assignment_id" as never, teachingAssignmentId)
       .eq("term_id", termId)
       .eq("component_id", componentId);
 
@@ -93,6 +94,7 @@ export class SupabaseGradingRepository implements GradingRepository {
         mark_status
       `,
       )
+      .eq("teaching_assignment_id" as never, teachingAssignmentId)
       .eq("term_id", termId);
 
     if (error) {
@@ -121,6 +123,7 @@ export class SupabaseGradingRepository implements GradingRepository {
 
     const payload = marks.map((m) => ({
       enrollment_id: m.enrollmentId,
+      teaching_assignment_id: m.teachingAssignmentId,
       component_id: m.componentId,
       term_id: m.termId,
       raw_score: m.rawScore,
@@ -130,9 +133,9 @@ export class SupabaseGradingRepository implements GradingRepository {
       updated_at: now,
     }));
 
-    const { error } = await supabase.from("marks").upsert(payload, {
+    const { error } = await supabase.from("marks").upsert(payload as never, {
       onConflict:
-        "enrollment_id, component_id, term_id",
+        "enrollment_id, teaching_assignment_id, component_id, term_id",
       ignoreDuplicates: false,
     });
 
@@ -192,7 +195,10 @@ export class SupabaseGradingRepository implements GradingRepository {
   ): Promise<void> {
     const supabase = await this.getClient();
 
-    const { error } = await supabase.rpc(
+    const { error } = await (supabase.rpc as unknown as (
+      name: string,
+      args: Record<string, unknown>
+    ) => { error: { message: string } | null })(
       'finalize_term_results',
       {
         p_section_id: sectionId,
@@ -213,10 +219,10 @@ export class SupabaseGradingRepository implements GradingRepository {
     const supabase = await this.getClient();
 
     const { count, error } = await supabase
-      .from('student_term_results')
+      .from('student_term_results' as never)
       .select('*', { count: 'exact', head: true })
-      .eq('section_id', sectionId)
-      .eq('term_id', termId);
+      .eq('section_id' as never, sectionId)
+      .eq('term_id' as never, termId);
 
     if (error) {
       throw new Error(`Failed to check term finalization: ${error.message}`);
@@ -231,7 +237,15 @@ export class SupabaseGradingRepository implements GradingRepository {
   ): Promise<StudentTermResult[]> {
     const supabase = await this.getClient();
 
-    const { data, error } = await supabase
+    type AnyQueryBuilder = {
+      from: (table: string) => {
+        select: (columns: string) => {
+          eq: (col: string, val: string) => any;
+          order: (col: string, dir: { ascending: boolean }) => any;
+        };
+      };
+    };
+    const { data, error } = await (supabase as unknown as AnyQueryBuilder)
       .from('student_term_results')
       .select(`
         enrollment_id,

@@ -118,13 +118,20 @@ export default async function OperationsSectionDetailsPage({
                 <ClipboardCheck className="h-3.5 w-3.5" />
                 Review Readiness
               </Link>
-              <Link
-                href={withYear(`/admin/operations/grades/${grade.id}/sections/${section.id}/assignments`, yearId)}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Subject Teachers
-              </Link>
+                <Link
+                  href={withYear(`/admin/operations/grades/${grade.id}/sections/${section.id}/assignments`, yearId)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Subject Teachers
+                </Link>
+                <Link
+                  href={withYear(`/admin/operations/grades/${grade.id}/sections/${section.id}/terms`, yearId)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-indigo-200 px-4 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition-colors"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  Term Management
+                </Link>
             </div>
           </div>
 

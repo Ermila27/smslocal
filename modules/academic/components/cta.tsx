@@ -3,10 +3,26 @@
 import React from 'react';
 
 const coreValues = [
-  { title: "ውድድር", titleEn: "Excellence", desc: "Striving for academic greatness through continuous improvement" },
-  { title: "ህሊና", titleEn: "Integrity", desc: "Honest evaluation and transparent communication with parents" },
-  { title: "ፈጠራ", titleEn: "Innovation", desc: "Modern teaching methods with proven educational expertise" },
-  { title: "አንድነት", titleEn: "Unity", desc: "Collaborative learning environment that brings community together" },
+  { 
+    id: "academic-excellence",
+    title: "Academic Excellence", 
+    desc: "Inspiring students to reach their full potential through rigorous learning, critical thinking, and continuous intellectual growth." 
+  },
+  { 
+    id: "character-integrity",
+    title: "Character & Integrity", 
+    desc: "Fostering honesty, mutual respect, and accountability in everything we do, building a trustworthy school community." 
+  },
+  { 
+    id: "student-centered",
+    title: "Student-Centered Innovation", 
+    desc: "Adapting modern educational techniques and creative teaching methods to meet the unique learning needs of every child." 
+  },
+  { 
+    id: "inclusive-community",
+    title: "Inclusive Community", 
+    desc: "Creating a welcoming, collaborative environment where students, teachers, and parents work together as one educational family." 
+  }
 ];
 
 export default function CoreValues() {
@@ -55,7 +71,7 @@ export default function CoreValues() {
                             {value.title}
                           </h3>
                           <p className="text-xs text-blue-600 font-medium mt-0.5">
-                            {value.titleEn}
+                            {value.title}
                           </p>
                         </div>
                       </div>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useCallback } from 'react';
 import { Badge } from '@/shared/components/ui/badge';
 import { Button } from '@/shared/components/ui/button';
 import { reviewSectionAction } from '@/modules/grading/actions/review-grading.action';
@@ -10,6 +10,7 @@ import type { AppErrorResult } from '@/core/errors';
 import {
   CheckCircle, AlertTriangle, XCircle, RefreshCw,
   ChevronDown, ChevronRight, ClipboardCheck, FileWarning,
+  ExternalLink,
 } from 'lucide-react';
 
 interface ReviewViewProps {
@@ -24,7 +25,7 @@ interface ReviewViewProps {
 }
 
 const STATUS_CONFIG = {
-  READY: { icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-200', label: 'Ready for Finalization' },
+  READY: { icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-200', label: 'All marks entered' },
   INCOMPLETE: { icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200', label: 'Incomplete — Missing Marks' },
   INVALID_SETUP: { icon: XCircle, color: 'text-red-600', bg: 'bg-red-50', border: 'border-red-200', label: 'Invalid Setup' },
 } as const;
@@ -38,7 +39,7 @@ function StatusBanner({ status }: { status: SectionReviewResult['status'] }) {
       <div>
         <p className={`text-sm font-semibold ${cfg.color}`}>{cfg.label}</p>
         <p className="text-xs text-slate-500 mt-0.5">
-          {status === 'READY' && 'All marks are entered. The section can proceed to finalization.'}
+          {status === 'READY' && 'All marks are entered.'}
           {status === 'INCOMPLETE' && 'Some marks are missing. Review the breakdown below.'}
           {status === 'INVALID_SETUP' && 'Configuration gaps must be resolved before marks can be reviewed.'}
         </p>
@@ -87,7 +88,6 @@ function SetupIssuesSection({ issues }: { issues: SectionReviewResult['setupIssu
   );
 }
 
-/** Group missing marks by student so each student appears once with all missing components. */
 function groupByStudent(details: MissingMarkDetail[]): { studentName: string; components: string[] }[] {
   const map = new Map<string, string[]>();
   for (const d of details) {
@@ -169,7 +169,7 @@ export function ReviewView({
   const [err, setErr] = useState(initialError);
   const [refreshing, setRefreshing] = useState(false);
 
-  const handleRefresh = async () => {
+  const handleRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       const res = await reviewSectionAction(sectionId);
@@ -184,7 +184,7 @@ export function ReviewView({
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [sectionId]);
 
   if (err) {
     return (
@@ -213,29 +213,100 @@ export function ReviewView({
     );
   }
 
+  const hasActiveTerms = data.subjectReviews.length > 0;
+
+  const termsHref = `/admin/operations/grades/${gradeId}/sections/${sectionId}/terms?year=${yearId}`;
+
+  const pageHeader = (
+    <div className="flex items-center justify-between">
+      <div>
+        <h1 className="text-xl font-bold text-slate-900">Readiness Review</h1>
+        <p className="text-sm text-slate-500 mt-1">
+          {gradeName} — Section {sectionLabel}
+          <span className="mx-2">·</span>
+          {selectedYearLabel}
+        </p>
+      </div>
+      <Button variant="outline" onClick={handleRefresh} loading={refreshing} className="gap-2">
+        <RefreshCw className="h-4 w-4" />
+        Refresh
+      </Button>
+    </div>
+  );
+
+  if (!hasActiveTerms) {
+    const hasSetupIssues = data.setupIssues.length > 0;
+    const finalizedCount = data.terms.filter((t) => t.hasResults).length;
+    const closedNonFinalized = data.terms.filter((t) => t.status === 'closed' && !t.hasResults).length;
+    const upcomingCount = data.terms.filter((t) => t.status === 'upcoming').length;
+    const allFinalized = data.terms.length > 0 && finalizedCount === data.terms.length;
+
+    if (hasSetupIssues) {
+      return (
+        <div className="space-y-6">
+          {pageHeader}
+          <StatusBanner status="INVALID_SETUP" />
+          <SetupIssuesSection issues={data.setupIssues} />
+        </div>
+      );
+    }
+
+    if (allFinalized) {
+      return (
+        <div className="space-y-6">
+          {pageHeader}
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-8 text-center">
+            <CheckCircle className="h-10 w-10 text-emerald-400 mx-auto mb-3" />
+            <h2 className="text-lg font-bold text-emerald-800">Grading Complete</h2>
+            <p className="text-sm text-emerald-600 mt-1 mb-5">
+              All terms for this section have been finalized.
+            </p>
+            <a href={termsHref}>
+              <Button variant="default" className="gap-2">
+                <ExternalLink className="h-4 w-4" />
+                Manage Terms
+              </Button>
+            </a>
+          </div>
+        </div>
+      );
+    }
+
+    const parts: string[] = [];
+    if (finalizedCount > 0) parts.push(`${finalizedCount} finalized`);
+    if (closedNonFinalized > 0) parts.push(`${closedNonFinalized} closed (needs finalization)`);
+    if (upcomingCount > 0) parts.push(`${upcomingCount} upcoming (not yet active)`);
+    const stateSummary = parts.join(', ') + '.';
+
+    return (
+      <div className="space-y-6">
+        {pageHeader}
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center">
+          <ClipboardCheck className="h-8 w-8 text-slate-400 mx-auto mb-3" />
+          <h2 className="text-lg font-bold text-slate-800">No Active Grading Terms</h2>
+          <p className="text-sm text-slate-500 mt-2">{stateSummary}</p>
+          <p className="text-sm text-slate-500 mb-5">
+            Manage terms to finalize closed terms or activate upcoming terms.
+          </p>
+          <a href={termsHref}>
+            <Button variant="default" className="gap-2">
+              <ExternalLink className="h-4 w-4" />
+              Manage Terms
+            </Button>
+          </a>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      {/* Section Info Bar */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">Readiness Review</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            {gradeName} — Section {sectionLabel}
-            <span className="mx-2">·</span>
-            {selectedYearLabel}
-          </p>
-        </div>
-        <Button variant="outline" onClick={handleRefresh} loading={refreshing} className="gap-2">
-          <RefreshCw className="h-4 w-4" />
-          Refresh
-        </Button>
-      </div>
+      {pageHeader}
 
       <StatusBanner status={data.status} />
       <SummaryCards summary={data.summary} />
       <SetupIssuesSection issues={data.setupIssues} />
 
-      {/* Subject Table */}
       <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
         <table className="w-full text-sm">
           <thead>
@@ -248,31 +319,11 @@ export function ReviewView({
             </tr>
           </thead>
           <tbody>
-            {data.subjectReviews.length > 0 ? (
-              data.subjectReviews.map((s) => (
-                <ReviewTableRow key={`${s.taId}-${s.termId}`} subject={s} />
-              ))
-            ) : (
-              <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-sm text-slate-400">
-                  No subjects assigned to this section.
-                </td>
-              </tr>
-            )}
+            {data.subjectReviews.map((s) => (
+              <ReviewTableRow key={`${s.taId}-${s.termId}`} subject={s} />
+            ))}
           </tbody>
         </table>
-      </div>
-
-      {/* Terms */}
-      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-        <span className="font-medium text-slate-700">Terms:</span>
-        {data.terms.map((term) => (
-          <Badge key={term.id} variant="secondary" className="text-[10px]">
-            {term.label}
-            <span className="ml-1 text-slate-400">({term.status})</span>
-          </Badge>
-        ))}
-        {data.terms.length === 0 && <span className="italic">None defined</span>}
       </div>
     </div>
   );

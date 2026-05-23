@@ -68,10 +68,16 @@ export const ACADEMIC_POLICY = {
   },
 } as const;
 
-export function getPhasePolicy(domain, phase) {
-  return ACADEMIC_POLICY[domain][phase] ?? { mutable: false };
+export function getPhasePolicy(
+  domain: keyof typeof ACADEMIC_POLICY,
+  phase: string,
+): PhasePolicy {
+  return (ACADEMIC_POLICY[domain] as Record<string, PhasePolicy | undefined>)[phase] ?? { mutable: false };
 }
 
-export function isDomainMutable(domain, phase) {
+export function isDomainMutable(
+  domain: keyof typeof ACADEMIC_POLICY,
+  phase: string,
+): boolean {
   return getPhasePolicy(domain, phase).mutable;
 }

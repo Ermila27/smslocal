@@ -2,15 +2,21 @@ import { requireAuth } from '@/modules/auth/server/require-auth';
 import { AuthRules } from '@/modules/auth/rules/auth.rules';
 import { getTeacherWorkload } from '@/modules/assignments/data/get-teacher-workload';
 import Link from 'next/link';
-import { BookOpen, Users, ArrowRight, GraduationCap } from 'lucide-react';
+import { BookOpen, Users, ArrowRight, GraduationCap, AlertCircle } from 'lucide-react';
 
 export default async function TeacherGradingPage() {
   const staff = await requireAuth();
 
-  // Enforce teacher role
   AuthRules.protectRoute(staff.role, ['teacher']);
 
-  const assignments = await getTeacherWorkload(staff.staffId);
+  let assignments: Awaited<ReturnType<typeof getTeacherWorkload>> = [];
+  let fetchError: string | null = null;
+
+  try {
+    assignments = await getTeacherWorkload(staff.staffId);
+  } catch (e) {
+    fetchError = e instanceof Error ? e.message : 'Failed to load grading data';
+  }
 
   return (
     <div className="p-8 max-w-7xl mx-auto">
@@ -26,13 +32,19 @@ export default async function TeacherGradingPage() {
         </p>
       </header>
 
-      {assignments.length === 0 ? (
+      {fetchError ? (
+        <div className="mt-12 p-16 border-2 border-dashed rounded-2xl text-center bg-amber-50 border-amber-200">
+          <AlertCircle className="w-12 h-12 text-amber-400 mx-auto mb-4" />
+          <h3 className="text-xl font-semibold mb-2 text-amber-800">Academic Year Not Active</h3>
+          <p className="text-amber-600 max-w-md mx-auto">{fetchError}</p>
+        </div>
+      ) : assignments.length === 0 ? (
         <div className="mt-12 p-16 border-2 border-dashed rounded-2xl text-center bg-muted/30">
           <BookOpen className="w-12 h-12 text-muted-foreground mx-auto mb-4 opacity-20" />
           <h3 className="text-xl font-semibold mb-2">No Active Assignments</h3>
           <p className="text-muted-foreground max-w-md mx-auto">
-            You don't have any active teaching assignments for the current academic term. 
-            If this is an error, please contact the Registrar's office.
+            You don&apos;t have any active teaching assignments for the current academic term. 
+            If this is an error, please contact the Registrar&apos;s office.
           </p>
         </div>
       ) : (
@@ -43,7 +55,6 @@ export default async function TeacherGradingPage() {
               href={`/teacher/grading/${assignment.id}`}
               className="group relative flex flex-col bg-card hover:bg-accent/5 border rounded-2xl p-6 transition-all duration-300 hover:shadow-xl hover:-translate-y-1 active:scale-[0.98] border-border/50 overflow-hidden"
             >
-              {/* Decorative background element */}
               <div className="absolute top-0 right-0 p-4 opacity-[0.03] group-hover:opacity-[0.08] transition-opacity">
                 <BookOpen className="w-24 h-24 rotate-12" />
               </div>

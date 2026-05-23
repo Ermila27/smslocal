@@ -9,7 +9,7 @@ import { SupabaseGradingRepository } from '@/infrastructure/supabase/repositorie
 import { TeachingAssignmentRepository } from '@/infrastructure/supabase/repositories/assignment.repository';
 import { AssessmentRepository } from '@/infrastructure/supabase/repositories/assessment.repository';
 import { EnrollmentRepository } from '@/infrastructure/supabase/repositories/enrollment.repository';
-import { GradingService } from '@/modules/grading/service/grading.service';
+import { GradingResultService } from '@/modules/grading/service/grading-result.service';
 import { handleError, type AppErrorResult } from '@/core/errors';
 import type { SectionReviewResult } from '@/modules/grading/types/grading-review.types';
 import { ReviewView } from './review-view';
@@ -19,7 +19,7 @@ const academicRepo = new AcademicRepository();
 const academicService = new AcademicService(academicRepo);
 
 const getGradingService = () => {
-  return new GradingService(
+  return new GradingResultService(
     new SupabaseGradingRepository(),
     new TeachingAssignmentRepository(),
     new AcademicRepository(),
@@ -27,7 +27,7 @@ const getGradingService = () => {
     new EnrollmentRepository(),
   );
 };
-
+ 
 function withYear(path: string, yearId: string): string {
   const [base, query] = path.split('?');
   const params = new URLSearchParams(query);
@@ -121,3 +121,18 @@ export default async function SectionReviewPage({
     </div>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

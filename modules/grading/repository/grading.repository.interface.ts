@@ -13,10 +13,7 @@
  * - Returns RAW DB shapes — the Service maps them to UI types.
  * - No SQL, no Supabase, no external logic here.
  */
-import {
-  StudentTermResult,
-  EnrollmentFinalResult,
-} from '../types/grading-results.types';
+import { StudentTermResult } from '../types/grading-results.types';
 
 /* -------------------------------------------------------------------------- */
 /*                     RAW DB ROW TYPES (Internal Contract)                   */
@@ -39,14 +36,15 @@ export type RawMarkRow = {
  * Payload for the marks UPSERT operation.
  *
  * Must satisfy the DB unique constraint:
- * UNIQUE (enrollment_id, component_id, term_id)
+ * UNIQUE (enrollment_id, teaching_assignment_id, component_id, term_id)
  */
 export type MarkUpsertPayload = {
-  enrollmentId: string;             // marks.enrollment_id
-  componentId: string;              // marks.component_id
-  termId: string;                   // marks.term_id
-  rawScore: number | null;          // marks.raw_score
-  markStatus: 'ABSENT' | null;      // marks.mark_status
+  enrollmentId: string;                  // marks.enrollment_id
+  teachingAssignmentId: string;          // marks.teaching_assignment_id
+  componentId: string;                   // marks.component_id
+  termId: string;                        // marks.term_id
+  rawScore: number | null;               // marks.raw_score
+  markStatus: 'ABSENT' | null;           // marks.mark_status
 };
 
 /**
@@ -194,22 +192,4 @@ export interface GradingRepository {
     termId: string
   ): Promise<StudentTermResult[]>;
 
-  /* ------------------------------------------------------------------ */
-  /* YEAR RESULTS                                                       */
-  /* ------------------------------------------------------------------ */
-
-  /**
-   * Executes yearly academic finalization.
-   */
-  finalizeEnrollmentResults(
-    academicYearId: string,
-    finalizedBy: string
-  ): Promise<void>;
-
-  /**
-   * Returns official yearly enrollment result.
-   */
-  getEnrollmentFinalResult(
-    enrollmentId: string
-  ): Promise<EnrollmentFinalResult | null>;
 }

@@ -37,7 +37,7 @@ export default async function GradingEntryPage({
               {context.subjectName}
             </h1>
             <p className="text-muted-foreground mt-1 text-lg">
-              Section: <span className="font-semibold text-foreground">{context.sectionLabel}</span>
+              {context.gradeName} — Section <span className="font-semibold text-foreground">{context.sectionLabel}</span>
             </p>
           </div>
         </header>
@@ -46,13 +46,14 @@ export default async function GradingEntryPage({
         <MarkEntryClient context={context} currentTeacherId={staff.staffId} />
       </div>
     );
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'An unexpected error occurred.';
     return (
       <div className="p-8 max-w-4xl mx-auto">
          <div className="bg-destructive/10 text-destructive border border-destructive/20 rounded-xl p-8 flex flex-col items-center justify-center text-center space-y-4 mt-12">
             <AlertCircle className="w-16 h-16 opacity-80 mb-2" />
             <h2 className="text-2xl font-bold">Unable to Load Grading Workspace</h2>
-            <p className="max-w-lg text-lg opacity-90">{error.message || 'An unexpected error occurred.'}</p>
+            <p className="max-w-lg text-lg opacity-90">{message}</p>
             <Link href="/teacher/grading" className="px-6 py-2.5 bg-background text-foreground border rounded-lg hover:bg-muted font-medium mt-6 transition-colors">
               Return to Dashboard
             </Link>

@@ -22,9 +22,11 @@ export default function AdminDashboardPage() {
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="max-w-4xl mx-auto px-6 py-16">
-        <div className="mb-10">
+        <div className="mb-8">
           <h1 className="text-2xl font-bold text-slate-900">Admin Console</h1>
-          <p className="text-sm text-slate-500 mt-1">Select a workspace to manage</p>
+          <p className="text-sm text-slate-500 mt-1">
+            Two workspaces: <strong className="text-slate-700">Academic Setup</strong> for one-time structural configuration (grades, subjects, schemes) and <strong className="text-slate-700">Operations</strong> for daily activities (sections, teachers, enrollment, grading). Use the year switcher in the top bar to access different academic years.
+          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

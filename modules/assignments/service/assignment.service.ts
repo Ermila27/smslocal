@@ -314,7 +314,7 @@ export class TeachingAssignmentService {
     teacherId: string
   ): Promise<TeachingAssignmentDetails[]> {
     const currentYear = await this.academicRepository.getCurrentAcademicYear();
-    if (!currentYear) return [];
+    if (!currentYear) throw createError.businessRule('No academic year is currently active. Please contact the administration.');
 
     const sections = await this.academicRepository.getSectionsByAcademicYear(currentYear.id);
     const sectionIds = sections.map(s => s.id);

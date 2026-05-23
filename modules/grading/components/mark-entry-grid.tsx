@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, useEffect } from 'react';
 import type { MarkEntryContext } from '../types/grading.types';
 import { saveMarksAction } from '../actions/grading.action';
 import { Loader2, Save, UserX, AlertCircle, Eye, Lock } from 'lucide-react';
@@ -14,25 +14,31 @@ type CellState = {
 
 type DraftState = Record<string, Record<string, CellState>>;
 
+function initDrafts(context: MarkEntryContext): DraftState {
+  const initial: DraftState = {};
+  context.students.forEach(student => {
+    initial[student.enrollmentId] = {};
+    context.components.forEach(comp => {
+      const mark = student.marks[comp.id];
+      initial[student.enrollmentId][comp.id] = {
+        score: mark?.score !== null && mark?.score !== undefined ? String(mark.score) : '',
+        status: mark?.status ?? null,
+        isDirty: false,
+      };
+    });
+  });
+  return initial;
+}
+
 export function MarkEntryGrid({ context, onInsightClick, isReadOnly = false }: { context: MarkEntryContext; onInsightClick?: (enrollmentId: string) => void; isReadOnly?: boolean }) {
   const [isPending, startTransition] = useTransition();
   const [savingComponentId, setSavingComponentId] = useState<string | null>(null);
 
-  const [drafts, setDrafts] = useState<DraftState>(() => {
-    const initial: DraftState = {};
-    context.students.forEach(student => {
-      initial[student.enrollmentId] = {};
-      context.components.forEach(comp => {
-        const mark = student.marks[comp.id];
-        initial[student.enrollmentId][comp.id] = {
-          score: mark?.score !== null && mark?.score !== undefined ? String(mark.score) : '',
-          status: mark?.status ?? null,
-          isDirty: false,
-        };
-      });
-    });
-    return initial;
-  });
+  const [drafts, setDrafts] = useState<DraftState>(() => initDrafts(context));
+
+  useEffect(() => {
+    setDrafts(initDrafts(context));
+  }, [context.teachingAssignmentId, context.termId]);
 
   const handleScoreChange = (enrollmentId: string, componentId: string, value: string, maxMark: number) => {
     if (value !== '' && !/^\d*\.?\d*$/.test(value)) return;
@@ -121,7 +127,7 @@ export function MarkEntryGrid({ context, onInsightClick, isReadOnly = false }: {
     return (
       <div className="p-16 text-center text-muted-foreground border rounded-xl bg-muted/10">
         <AlertCircle className="w-6 h-6 mx-auto mb-2 opacity-60" />
-        No students are currently enrolled in this section.
+        No students are enrolled in this section. Contact the registrar to enroll students.
       </div>
     );
   }
@@ -223,7 +229,7 @@ export function MarkEntryGrid({ context, onInsightClick, isReadOnly = false }: {
                 
                 {/* Responsive Grade Input Cells */}
                 {context.components.map(comp => {
-                  const cell = drafts[student.enrollmentId][comp.id];
+                  const cell = drafts[student.enrollmentId]?.[comp.id] ?? { score: '', status: null, isDirty: false };
                   const isAbsent = cell.status === 'ABSENT';
 
                   return (

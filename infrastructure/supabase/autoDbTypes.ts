@@ -387,6 +387,7 @@ export type Database = {
           id: string
           mark_status: string | null
           raw_score: number | null
+          teaching_assignment_id: string
           term_id: string
           updated_at: string | null
           updated_by: string | null
@@ -399,6 +400,7 @@ export type Database = {
           id?: string
           mark_status?: string | null
           raw_score?: number | null
+          teaching_assignment_id: string
           term_id: string
           updated_at?: string | null
           updated_by?: string | null
@@ -411,6 +413,7 @@ export type Database = {
           id?: string
           mark_status?: string | null
           raw_score?: number | null
+          teaching_assignment_id?: string
           term_id?: string
           updated_at?: string | null
           updated_by?: string | null
@@ -443,6 +446,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "vw_student_subject_totals"
             referencedColumns: ["enrollment_id"]
+          },
+          {
+            foreignKeyName: "marks_teaching_assignment_id_fkey"
+            columns: ["teaching_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "teaching_assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "marks_teaching_assignment_id_fkey"
+            columns: ["teaching_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "vw_student_subject_totals"
+            referencedColumns: ["teaching_assignment_id"]
           },
           {
             foreignKeyName: "marks_term_id_fkey"
@@ -640,6 +657,129 @@ export type Database = {
           },
         ]
       }
+      student_term_results: {
+        Row: {
+          academic_year_id: string
+          average: number
+          enrollment_id: string
+          finalized_at: string
+          finalized_by: string
+          id: string
+          rank: number
+          section_id: string
+          student_id: string
+          subjects_snapshot: Json | null
+          term_id: string
+          total_subjects: number
+        }
+        Insert: {
+          academic_year_id: string
+          average: number
+          enrollment_id: string
+          finalized_at?: string
+          finalized_by: string
+          id?: string
+          rank: number
+          section_id: string
+          student_id: string
+          subjects_snapshot?: Json | null
+          term_id: string
+          total_subjects: number
+        }
+        Update: {
+          academic_year_id?: string
+          average?: number
+          enrollment_id?: string
+          finalized_at?: string
+          finalized_by?: string
+          id?: string
+          rank?: number
+          section_id?: string
+          student_id?: string
+          subjects_snapshot?: Json | null
+          term_id?: string
+          total_subjects?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_term_results_academic_year_id_fkey"
+            columns: ["academic_year_id"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_term_results_academic_year_id_fkey"
+            columns: ["academic_year_id"]
+            isOneToOne: false
+            referencedRelation: "vw_student_subject_totals"
+            referencedColumns: ["academic_year_id"]
+          },
+          {
+            foreignKeyName: "student_term_results_enrollment_id_fkey"
+            columns: ["enrollment_id"]
+            isOneToOne: false
+            referencedRelation: "enrollments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_term_results_enrollment_id_fkey"
+            columns: ["enrollment_id"]
+            isOneToOne: false
+            referencedRelation: "vw_student_subject_totals"
+            referencedColumns: ["enrollment_id"]
+          },
+          {
+            foreignKeyName: "student_term_results_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "section_status_summary"
+            referencedColumns: ["section_id"]
+          },
+          {
+            foreignKeyName: "student_term_results_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_term_results_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "vw_student_subject_totals"
+            referencedColumns: ["section_id"]
+          },
+          {
+            foreignKeyName: "student_term_results_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "students"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_term_results_student_id_fkey"
+            columns: ["student_id"]
+            isOneToOne: false
+            referencedRelation: "vw_student_subject_totals"
+            referencedColumns: ["student_id"]
+          },
+          {
+            foreignKeyName: "student_term_results_term_id_fkey"
+            columns: ["term_id"]
+            isOneToOne: false
+            referencedRelation: "terms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "student_term_results_term_id_fkey"
+            columns: ["term_id"]
+            isOneToOne: false
+            referencedRelation: "vw_student_subject_totals"
+            referencedColumns: ["term_id"]
+          },
+        ]
+      }
       students: {
         Row: {
           address: string | null
@@ -763,13 +903,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "fk_teaching_assignments_staff"
-            columns: ["staff_id"]
-            isOneToOne: false
-            referencedRelation: "staff"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "teaching_assignments_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
@@ -868,6 +1001,7 @@ export type Database = {
     Views: {
       section_status_summary: {
         Row: {
+          academic_year_id: string | null
           current_students: number | null
           level_name: string | null
           max_capacity: number | null
@@ -876,7 +1010,22 @@ export type Database = {
           section_name: string | null
           status: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "sections_academic_year_id_fkey"
+            columns: ["academic_year_id"]
+            isOneToOne: false
+            referencedRelation: "academic_years"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sections_academic_year_id_fkey"
+            columns: ["academic_year_id"]
+            isOneToOne: false
+            referencedRelation: "vw_student_subject_totals"
+            referencedColumns: ["academic_year_id"]
+          },
+        ]
       }
       vw_student_subject_totals: {
         Row: {
@@ -899,6 +1048,14 @@ export type Database = {
       create_term: {
         Args: { p_academic_year_id: string; p_term_number: number }
         Returns: string
+      }
+      finalize_term_results: {
+        Args: {
+          p_finalized_by: string
+          p_section_id: string
+          p_term_id: string
+        }
+        Returns: undefined
       }
       fn_can_activate_year: { Args: { p_year_id: string }; Returns: boolean }
       fn_can_open_registration: {

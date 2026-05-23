@@ -146,6 +146,7 @@ export type MarkEntryContext = {
    */
   subjectName: string;
   sectionLabel: string;
+  gradeName: string;
 
   /**
    * All terms for this assignment's academic year (for selector)

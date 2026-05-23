@@ -43,7 +43,6 @@ export const TERM_STATUSES = [
   'active',
   'grading',
   'closed',
-  'FINALIZED',
 ] as const;
 
 export type TermStatus =

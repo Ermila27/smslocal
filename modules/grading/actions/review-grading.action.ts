@@ -6,13 +6,13 @@ import { TeachingAssignmentRepository } from "@/infrastructure/supabase/reposito
 import { AcademicRepository } from "@/infrastructure/supabase/repositories/academic.repository";
 import { AssessmentRepository } from "@/infrastructure/supabase/repositories/assessment.repository";
 import { EnrollmentRepository } from "@/infrastructure/supabase/repositories/enrollment.repository";
-import { GradingService } from "../service/grading.service";
+import { GradingResultService } from "../service/grading-result.service";
 import { AuthService } from "@/modules/auth/service/auth.service";
 import { handleError, createError, type AppErrorResult } from "@/core/errors";
 import type { SectionReviewResult } from "../types/grading-review.types";
 
-const getGradingService = () => {
-  return new GradingService(
+const getGradingResultService = () => {
+  return new GradingResultService(
     new SupabaseGradingRepository(),
     new TeachingAssignmentRepository(),
     new AcademicRepository(),
@@ -40,8 +40,8 @@ export async function reviewSectionAction(
       throw createError.forbidden("Admin access required.");
     }
 
-    const gradingService = getGradingService();
-    const result = await gradingService.reviewSection(sectionId);
+    const gradingResultService = getGradingResultService();
+    const result = await gradingResultService.reviewSection(sectionId);
 
     return { success: true, data: result };
   } catch (error) {

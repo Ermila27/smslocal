@@ -34,6 +34,11 @@ CREATE INDEX idx_term_results_student
 ON student_term_results(student_id);
 
 
+
+
+
+
+
 CREATE OR REPLACE FUNCTION finalize_term_results(
     p_section_id uuid,
     p_term_id uuid,
