@@ -1,52 +1,67 @@
-// modules/staff/validation/staff.schema.ts
 import { z } from 'zod';
+
+import { STAFF_ROLES } from '../types/staff.types';
 
 export const staffValidation = {
   createStaff: z.object({
-    first_name: z
-      .string()
-      .trim()
-      .min(2, "First name must be at least 2 characters")
-      .max(50, "First name is too long"),
+    first_name: z.string().trim().min(2).max(50),
 
-    middle_name: z
-      .string()
-      .trim()
-      .min(2, "Middle name (father's name) is required")
-      .max(50, "Middle name is too long"),
+    middle_name: z.string().trim().min(2).max(50),
 
-    last_name: z
-      .string()
-      .trim()
-      .min(2, "Last name (grandfather's name) is required")
-      .max(50, "Last name is too long"),
+    last_name: z.string().trim().min(2).max(50),
 
-    role: z.enum(['admin', 'registrar', 'teacher']),
+    role: z.enum(STAFF_ROLES),
 
-    department: z
-      .string()
-      .trim()
-      .max(100)
+    email: z.string().email().optional().nullable(),
+
+    gender: z
+      .enum(['male', 'female'])
       .optional()
       .nullable(),
 
-    national_id: z
-      .string()
-      .trim()
-      .length(16, "Ethiopian National ID must be exactly 16 digits")
-      .regex(/^\d{16}$/, "National ID must be 16 digits (0-9)")
-      .optional()
-      .nullable(),
+    photo_url: z.string().url().optional().nullable(),
+
+    hire_date: z.string().optional().nullable(),
+
+    department: z.string().max(100).optional().nullable(),
+
+    national_id: z.string().max(30).optional().nullable(),
   }),
 
   updateStaff: z.object({
     first_name: z.string().trim().min(2).max(50).optional(),
+
     middle_name: z.string().trim().min(2).max(50).optional(),
+
     last_name: z.string().trim().min(2).max(50).optional(),
-    department: z.string().trim().max(100).optional().nullable(),
-    national_id: z.string().trim().length(16).regex(/^\d{16}$/).optional().nullable(),
+
+    role: z.enum(STAFF_ROLES).optional(),
+
+    email: z.string().email().optional().nullable(),
+
+    gender: z
+      .enum(['male', 'female'])
+      .optional()
+      .nullable(),
+
+    photo_url: z.string().url().optional().nullable(),
+
+    hire_date: z.string().optional().nullable(),
+
+    department: z.string().max(100).optional().nullable(),
+
+    national_id: z.string().max(30).optional().nullable(),
+
     is_active: z.boolean().optional(),
-  }).refine(data => Object.keys(data).length > 0, {
-    message: "At least one field must be provided for update",
   }),
 };
+
+/* -------------------------------------------------------------------------- */
+/*                                   DTOs                                     */
+/* -------------------------------------------------------------------------- */
+
+export type CreateStaffDto =
+  z.infer<typeof staffValidation.createStaff>;
+
+export type UpdateStaffDto =
+  z.infer<typeof staffValidation.updateStaff>;

@@ -1,46 +1,94 @@
 // modules/staff/repository/staff.repository.interface.ts
-import type { StaffRow } from '../types/staff.types';
 
-export interface PaginatedResult<T> {
-  data: T[];
-  total: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-}
+import type {
+  Staff,
+  StaffRole,
+  CreateStaffRepositoryDto,
+  UpdateStaffRepositoryDto,
+  StaffListQueryParams,
+  PaginatedResult,
+} from '../types';
+
+/* -------------------------------------------------------------------------- */
+/*                           STAFF REPOSITORY API                             */
+/* -------------------------------------------------------------------------- */
 
 export interface IStaffRepository {
-  create(data: {
-    user_id: string;
-    staff_id_string?: string;
-    username: string;
-    first_name: string;
-    middle_name: string;
-    last_name: string;
-    role: 'admin' | 'registrar' | 'teacher';
-    department?: string | null;
-    national_id?: string | null;
-    must_change_password: boolean;
-    is_active: boolean;
-  }): Promise<StaffRow>;
+  /* ---------------------------------------------------------------------- */
+  /*                                CREATION                                */
+  /* ---------------------------------------------------------------------- */
 
-  isUsernameTaken(username: string): Promise<boolean>;
+  create(
+    data: CreateStaffRepositoryDto
+  ): Promise<Staff>;
 
-  findByUsername(username: string): Promise<StaffRow | null>;
+  /* ---------------------------------------------------------------------- */
+  /*                             EXISTENCE CHECKS                           */
+  /* ---------------------------------------------------------------------- */
 
-  findById(id: string): Promise<StaffRow | null>;
+  isUsernameTaken(
+    username: string
+  ): Promise<boolean>;
 
-  getAll(role?: 'admin' | 'registrar' | 'teacher'): Promise<StaffRow[]>;
+  /* ---------------------------------------------------------------------- */
+  /*                              SINGLE ENTITY                             */
+  /* ---------------------------------------------------------------------- */
 
-  getPaginated(options: {
-    page: number;
-    pageSize: number;
-    role?: 'admin' | 'registrar' | 'teacher';
-    search?: string;
-    includeInactive?: boolean;
-  }): Promise<PaginatedResult<StaffRow>>;
+  findById(
+    staffId: string
+  ): Promise<Staff | null>;
 
-  update(id: string, data: Partial<StaffRow>): Promise<StaffRow>;
+  findByUsername(
+    username: string
+  ): Promise<Staff | null>;
 
-  softDelete(id: string): Promise<void>;
+  /* ---------------------------------------------------------------------- */
+  /*                              LIST QUERIES                              */
+  /* ---------------------------------------------------------------------- */
+
+  getStaffList(
+    params: StaffListQueryParams
+  ): Promise<PaginatedResult<Staff>>;
+
+  getPaginated(
+    params: StaffListQueryParams
+  ): Promise<PaginatedResult<Staff>>;
+
+  getAll(
+    role?: StaffRole
+  ): Promise<Staff[]>;
+
+  getStaffByRole(
+    role: StaffRole
+  ): Promise<Staff[]>;
+
+  /* ---------------------------------------------------------------------- */
+  /*                              DETAIL QUERY                              */
+  /* ---------------------------------------------------------------------- */
+
+  findByUserId(
+    userId: string
+  ): Promise<Staff | null>;
+
+  /* ---------------------------------------------------------------------- */
+  /*                                 UPDATE                                 */
+  /* ---------------------------------------------------------------------- */
+
+  update(
+    staffId: string,
+    data: UpdateStaffRepositoryDto
+  ): Promise<Staff>;
+
+  /* ---------------------------------------------------------------------- */
+  /*                             STATE CHANGES                              */
+  /* ---------------------------------------------------------------------- */
+
+  softDelete(
+    staffId: string
+  ): Promise<void>;
+
+  setActive(
+    staffId: string,
+    isActive: boolean
+  ): Promise<Staff>;
 }

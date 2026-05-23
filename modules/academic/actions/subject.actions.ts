@@ -10,19 +10,18 @@ import type {
   LinkGradeSubjectDto,
   BatchLinkSubjectsDto,
 } from '../types/subject.types';
-import type { SubjectKey, GradeSubjectTemplateKey } from '../validation/subject.schema';
 
 const repository = new SubjectRepository();
 const service = new SubjectService(repository);
 
-type ActionResult<T = unknown> = {
+export type ActionResult<T = unknown> = {
   success: boolean;
   data?: T;
   message?: string;
   error?: AppErrorResult;
 };
 
-// ====================== READ ACTIONS ======================
+// ====================== Subject CRUD ======================
 
 export async function getAllSubjectsAction(): Promise<ActionResult> {
   try {
@@ -51,59 +50,10 @@ export async function getSubjectsWithStatsAction(): Promise<ActionResult> {
   }
 }
 
-export async function getGradeWithSubjectsAction(gradeId: string): Promise<ActionResult> {
-  try {
-    const grade = await service.getGradeWithSubjects(gradeId);
-    return { success: true, data: grade };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function getAvailableSubjectsForGradeAction(gradeId: string): Promise<ActionResult> {
-  try {
-    const subjects = await service.getAvailableSubjectsForGrade(gradeId);
-    return { success: true, data: subjects };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-// ====================== WRITE ACTIONS ======================
-
 export async function createSubjectAction(dto: CreateSubjectDto): Promise<ActionResult> {
   try {
     const result = await service.createSubject(dto);
-    return {
-      success: true,
-      data: result,
-      message: `Subject "${result.name}" created successfully`,
-    };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function createSubjectsFromTemplateAction(keys: SubjectKey[]): Promise<ActionResult> {
-  try {
-    const result = await service.createSubjectsFromTemplate(keys);
-    
-    let message = '';
-    if (result.created.length > 0) {
-      message += `Created ${result.created.length} subjects.`;
-    }
-    if (result.skipped.length > 0) {
-      message += ` Skipped ${result.skipped.length} existing.`;
-    }
-    if (result.failed.length > 0) {
-      message += ` Failed ${result.failed.length}.`;
-    }
-
-    return {
-      success: true,
-      data: result,
-      message,
-    };
+    return { success: true, data: result, message: `Subject "${result.name}" created` };
   } catch (error: unknown) {
     return { success: false, error: handleError(error) };
   }
@@ -112,11 +62,7 @@ export async function createSubjectsFromTemplateAction(keys: SubjectKey[]): Prom
 export async function updateSubjectAction(dto: UpdateSubjectDto): Promise<ActionResult> {
   try {
     const result = await service.updateSubject(dto);
-    return {
-      success: true,
-      data: result,
-      message: `Subject updated to "${result.name}"`,
-    };
+    return { success: true, data: result, message: `Subject updated` };
   } catch (error: unknown) {
     return { success: false, error: handleError(error) };
   }
@@ -125,56 +71,109 @@ export async function updateSubjectAction(dto: UpdateSubjectDto): Promise<Action
 export async function toggleSubjectStatusAction(subjectId: string): Promise<ActionResult> {
   try {
     const result = await service.toggleSubjectStatus(subjectId);
-    const status = result.is_active ? 'activated' : 'deactivated';
-    return {
-      success: true,
-      data: result,
-      message: `Subject "${result.name}" has been ${status}`,
-    };
+    return { success: true, data: result };
   } catch (error: unknown) {
     return { success: false, error: handleError(error) };
   }
 }
 
-// ====================== GRADE-SUBJECT LINKING ======================
+// ====================== Curriculum Management ======================
+
+/**
+ * Unified fetch for the Grade Subjects page.
+ * Returns Grade info, Assigned subjects, Available subjects, and Schemes.
+ */
+export async function getGradeSubjectsPageDataAction(gradeId: string, yearId: string): Promise<ActionResult> {
+  try {
+    const data = await service.getGradeSubjectsPageData(gradeId, yearId);
+    return { success: true, data };
+  } catch (error: unknown) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+/**
+ * Gets detailed curriculum for a grade (assigned subjects with schemes and locks).
+ */
+export async function getGradeCurriculumDetailsAction(gradeId: string, yearId: string): Promise<ActionResult> {
+  try {
+    const data = await service.getGradeCurriculumDetails(gradeId, yearId);
+    return { success: true, data };
+  } catch (error: unknown) {
+    return { success: false, error: handleError(error) };
+  }
+}
 
 export async function linkGradeSubjectAction(dto: LinkGradeSubjectDto): Promise<ActionResult> {
   try {
     const result = await service.linkGradeSubject(dto);
-    return {
-      success: true,
-      data: result,
-      message: `Subject linked to ${result.level_name}`,
-    };
+    return { success: true, data: result, message: 'Subject linked to curriculum' };
   } catch (error: unknown) {
     return { success: false, error: handleError(error) };
   }
 }
 
-export async function unlinkGradeSubjectAction(gradeId: string, subjectId: string): Promise<ActionResult> {
+export async function unlinkGradeSubjectAction(gradeId: string, subjectId: string, yearId: string): Promise<ActionResult> {
   try {
-    const result = await service.unlinkGradeSubject(gradeId, subjectId);
-    return {
-      success: true,
-      data: result,
-      message: `Subject unlinked successfully`,
-    };
+    await service.unlinkGradeSubject(gradeId, subjectId, yearId);
+    return { success: true, message: 'Subject removed from curriculum' };
   } catch (error: unknown) {
     return { success: false, error: handleError(error) };
   }
 }
 
-export async function linkGradeSubjectsFromTemplateAction(
+export async function updateGradeSubjectSchemeAction(
   gradeId: string,
-  templateKey: GradeSubjectTemplateKey
+  subjectId: string,
+  newSchemeId: string,
+  yearId: string,
+  options?: { skipMarksCheck?: boolean }
 ): Promise<ActionResult> {
   try {
-    const result = await service.linkGradeSubjectsFromTemplate(gradeId, templateKey);
-    return {
-      success: true,
-      data: result,
-      message: `Linked ${result.created} subjects to ${result.grade.level_name}. ${result.skipped} were already linked.`,
+    const result = await service.updateGradeSubjectScheme(gradeId, subjectId, newSchemeId, yearId, options);
+    return { 
+      success: true, 
+      message: result.warnings?.length 
+        ? `Updated with warnings: ${result.warnings.join('; ')}` 
+        : 'Assessment scheme updated' 
     };
+  } catch (error: unknown) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function updateGradeSubjectStreamTypeAction(
+  gradeId: string,
+  subjectId: string,
+  yearId: string,
+  streamType: 'natural' | 'social' | null
+): Promise<ActionResult> {
+  try {
+    await service.updateGradeSubjectStreamType(gradeId, subjectId, yearId, streamType);
+    return { success: true, message: 'Stream type updated' };
+  } catch (error: unknown) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+// ====================== Legacy / Compatibility Aliases ======================
+
+// Alias for pages that expect the old data shape (should be migrated)
+export async function getGradeWithSubjectsAction(gradeId: string, yearId: string): Promise<ActionResult> {
+  try {
+    const grade = await service.getGradeWithSubjects(gradeId, yearId);
+    return { success: true, data: grade };
+  } catch (error: unknown) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export const getGradeSubjectAssignmentsAction = getGradeWithSubjectsAction;
+
+export async function getAvailableSubjectsForGradeAction(gradeId: string, yearId: string): Promise<ActionResult> {
+  try {
+    const subjects = await service.getAvailableSubjectsForGrade(gradeId, yearId);
+    return { success: true, data: subjects };
   } catch (error: unknown) {
     return { success: false, error: handleError(error) };
   }

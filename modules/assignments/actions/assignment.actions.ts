@@ -1,162 +1,186 @@
-// modules/assignments/actions/assignment.actions.ts
 'use server';
 
-import { AssignmentService } from '../service/assignment.service';
-import { AssignmentRepository } from '@/infrastructure/supabase/repositories/assignment.repository';
+import { handleError } from '@/core/errors';
+
+import type { ActionResult } from '@/core/types/action-result.types';
+
+import {
+  CreateTeachingAssignmentDto,
+  SectionTeachingOverview,
+  TeachingAssignmentDetails,
+  TeachingAssignmentRow,
+  TeacherOption,
+} from '../types';
+
+import { TeachingAssignmentService } from '../service/assignment.service';
+
+import { TeachingAssignmentRepository } from '@/infrastructure/supabase/repositories/assignment.repository';
+
 import { AcademicRepository } from '@/infrastructure/supabase/repositories/academic.repository';
+
 import { StaffRepository } from '@/infrastructure/supabase/repositories/staff.repository';
-import { assignmentValidation } from '../validation/assignment.schema';
-import { handleError, AppErrorResult } from '@/core/errors';
-import type { AssignmentRow, AssignmentWithDetails } from '../types/assignment.types';
-import type { AssignmentWithJoins } from '../repository/assignment.repository.interface';
 
-const assignmentRepo = new AssignmentRepository();
-const academicRepo = new AcademicRepository();
-const staffRepo = new StaffRepository();
-const service = new AssignmentService(assignmentRepo, academicRepo, staffRepo);
+const assignmentRepository =
+  new TeachingAssignmentRepository();
 
-export type ActionResult<T = unknown> = {
-  success: boolean;
-  data?: T;
-  message?: string;
-  error?: AppErrorResult;
-};
+const academicRepository =
+  new AcademicRepository();
 
-export async function createAssignmentAction(dto: {
-  staff_id: string | null;
-  grade_subject_id: string;
-  section_id: string;
-  term_id: string;
-}): Promise<ActionResult> {
+const staffRepository =
+  new StaffRepository();
+
+const service =
+  new TeachingAssignmentService(
+    assignmentRepository,
+    academicRepository,
+    staffRepository
+  );
+
+export async function assignTeacherAction(
+  payload: CreateTeachingAssignmentDto
+): Promise<ActionResult<TeachingAssignmentRow>> {
   try {
-    assignmentValidation.createAssignment.parse(dto);
-    const assignment = await service.createAssignment(dto);
+    const result =
+      await service.assignTeacher(payload);
+
     return {
       success: true,
-      data: assignment,
-      message: 'Assignment created successfully',
+      data: result,
+      message: 'Teacher assigned successfully.',
     };
-  } catch (error: unknown) {
-    const errorResult = handleError(error);
+  } catch (error) {
     return {
       success: false,
-      error: errorResult,
-      message: errorResult.message,
-    };
-  }
-}
-
-export async function deactivateAssignmentAction(assignmentId: string): Promise<ActionResult> {
-  try {
-    await service.deactivateAssignment(assignmentId);
-    return {
-      success: true,
-      message: 'Assignment deactivated successfully',
-    };
-  } catch (error: unknown) {
-    const errorResult = handleError(error);
-    return {
-      success: false,
-      error: errorResult,
-      message: errorResult.message,
-    };
-  }
-}
-
-export async function activateAssignmentAction(assignmentId: string): Promise<ActionResult> {
-  try {
-    await service.activateAssignment(assignmentId);
-    return {
-      success: true,
-      message: 'Assignment activated successfully',
-    };
-  } catch (error: unknown) {
-    const errorResult = handleError(error);
-    return {
-      success: false,
-      error: errorResult,
-      message: errorResult.message,
-    };
-  }
-}
-
-export async function getAssignmentsBySectionAndTermAction(
-  sectionId: string,
-  termId: string
-): Promise<ActionResult<AssignmentWithDetails[]>> {
-  try {
-    const assignments = await service.getAssignmentsBySectionAndTerm(sectionId, termId);
-    return {
-      success: true,
-      data: assignments,
-    };
-  } catch (error: unknown) {
-    const errorResult = handleError(error);
-    return {
-      success: false,
-      error: errorResult,
-      message: errorResult.message,
-    };
-  }
-}
-
-export async function getAssignmentsByTeacherAndTermAction(
-  staffId: string,
-  termId: string
-): Promise<ActionResult<AssignmentRow[]>> {
-  try {
-    const assignments = await service.getAssignmentsByTeacherAndTerm(staffId, termId);
-    return {
-      success: true,
-      data: assignments,
-    };
-  } catch (error: unknown) {
-    const errorResult = handleError(error);
-    return {
-      success: false,
-      error: errorResult,
-      message: errorResult.message,
+      error: handleError(error),
     };
   }
 }
 
 export async function reassignTeacherAction(
-  assignmentId: string,
-  newStaffId: string
-): Promise<ActionResult> {
+  payload: {
+    assignment_id: string;
+    new_staff_id: string;
+  }
+): Promise<ActionResult<TeachingAssignmentRow>> {
   try {
-    const assignment = await service.reassignTeacher(assignmentId, newStaffId);
+    const result =
+      await service.replaceTeacher(
+        payload.assignment_id,
+        payload.new_staff_id
+      );
+
     return {
       success: true,
-      data: assignment,
-      message: 'Teacher reassigned successfully',
+      data: result,
+      message: 'Teacher reassigned successfully.',
     };
-  } catch (error: unknown) {
-    const errorResult = handleError(error);
+  } catch (error) {
     return {
       success: false,
-      error: errorResult,
-      message: errorResult.message,
+      error: handleError(error),
     };
   }
 }
 
-export async function getAssignmentsBySectionsAndTermAction(
-  sectionIds: string[],
-  termId: string
-): Promise<ActionResult<AssignmentWithJoins[]>> {
+export async function getSectionAssignmentsAction(
+  sectionId: string
+): Promise<ActionResult<TeachingAssignmentDetails[]>> {
   try {
-    const assignments = await service.getAssignmentsBySectionsAndTerm(sectionIds, termId);
+    const result =
+      await service.getSectionAssignments(
+        sectionId
+      );
+
     return {
       success: true,
-      data: assignments,
+      data: result,
     };
-  } catch (error: unknown) {
-    const errorResult = handleError(error);
+  } catch (error) {
     return {
       success: false,
-      error: errorResult,
-      message: errorResult.message,
+      error: handleError(error),
+    };
+  }
+}
+
+export async function getTeacherAssignmentsAction(
+  staffId: string
+): Promise<ActionResult<TeachingAssignmentDetails[]>> {
+  try {
+    const result =
+      await service.getTeacherAssignments(
+        staffId
+      );
+
+    return {
+      success: true,
+      data: result,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: handleError(error),
+    };
+  }
+}
+
+export async function getSectionTeachingOverviewAction(
+  sectionId: string
+): Promise<ActionResult<SectionTeachingOverview>> {
+  try {
+    const result =
+      await service.getSectionTeachingOverview(
+        sectionId
+      );
+
+    return {
+      success: true,
+      data: result,
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: handleError(error),
+    };
+  }
+}
+
+export async function getTeacherOptionsAction(): Promise<ActionResult<TeacherOption[]>> {
+  try {
+    const staff = await staffRepository.getAll('teacher');
+
+    const activeTeachers = staff.filter(
+      (teacher) => teacher.is_active !== false
+    );
+
+    const options: TeacherOption[] = await Promise.all(
+      activeTeachers.map(async (teacher) => ({
+        id: teacher.id,
+        staff_id_string: teacher.staff_id_string ?? '',
+        name: [
+          teacher.first_name,
+          teacher.middle_name,
+          teacher.last_name,
+        ]
+          .filter(Boolean)
+          .join(' '),
+        workload_count:
+          await assignmentRepository.countTeacherAssignments(
+            teacher.id
+          ),
+      }))
+    );
+
+    return {
+      success: true,
+      data: options.sort((a, b) =>
+        a.name.localeCompare(b.name)
+      ),
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: handleError(error),
     };
   }
 }

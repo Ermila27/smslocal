@@ -3,12 +3,13 @@ import type {
   Subject,
   GradeSubjectScheme,
   SubjectWithStats,
-  GradeSubjectWithDetails,
   CreateSubjectDto,
   UpdateSubjectDto,
   LinkGradeSubjectDto,
   GradeWithSubjects,
   SubjectWithGrades,
+  GradeCurriculumDetail,
+  StreamType,
 } from '../types/subject.types';
 
 export interface ISubjectRepository {
@@ -23,17 +24,34 @@ export interface ISubjectRepository {
 
   // ====================== Grade-Subject Linking ======================
   linkGradeSubject(dto: LinkGradeSubjectDto): Promise<GradeSubjectScheme>;
-  unlinkGradeSubject(gradeId: string, subjectId: string): Promise<void>;
-  getSubjectsByGrade(gradeId: string): Promise<Subject[]>;
+  unlinkGradeSubject(gradeId: string, subjectId: string, yearId: string): Promise<void>;
+  getSubjectsByGrade(gradeId: string, yearId: string): Promise<Subject[]>;
   getGradesBySubject(subjectId: string): Promise<GradeSubjectScheme[]>;
-  getGradeSubjectScheme(gradeId: string, subjectId: string): Promise<GradeSubjectScheme | null>;
+  getGradeSubjectScheme(gradeId: string, subjectId: string, yearId: string): Promise<GradeSubjectScheme | null>;
   
   // ====================== Stats & Views ======================
-  getGradeWithSubjects(gradeId: string): Promise<GradeWithSubjects | null>;
+  getGradeWithSubjects(gradeId: string, yearId: string): Promise<GradeWithSubjects | null>;
+  getGradeCurriculumDetails(gradeId: string, yearId: string): Promise<GradeCurriculumDetail[]>;
+  getAvailableSubjectsForGrade(gradeId: string, yearId: string): Promise<Subject[]>;
   getSubjectWithGrades(subjectId: string): Promise<SubjectWithGrades | null>;
   getSubjectsWithStats(): Promise<SubjectWithStats[]>;
+  getDefaultScheme(): Promise<{ id: string; name: string } | null>;
   
   // ====================== Batch Operations ======================
-  batchLinkSubjects(gradeId: string, subjectIds: string[]): Promise<{ created: number; skipped: number }>;
-  batchUnlinkSubjects(gradeId: string): Promise<number>;
+  batchLinkSubjects(gradeId: string, subjectIds: string[], schemeId: string, yearId: string): Promise<{ created: number; skipped: number }>;
+  
+  updateGradeSubjectScheme(
+    grade_id: string,
+    subject_id: string,
+    new_scheme_id: string,
+    year_id: string,
+    options?: { skipMarksCheck?: boolean }
+  ): Promise<{ updated: boolean; warnings?: string[] }>;
+
+  updateGradeSubjectStreamType(
+    gradeId: string,
+    subjectId: string,
+    yearId: string,
+    streamType: StreamType
+  ): Promise<void>;
 }

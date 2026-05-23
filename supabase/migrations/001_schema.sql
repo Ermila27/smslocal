@@ -1,289 +1,363 @@
--- =========================================
--- SCHEMA: Extensions, Functions, Tables
--- =========================================
+SET search_path TO public;
 
-SET search_path TO public, extensions;
-
--- =========================================
--- EXTENSIONS
--- =========================================
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp" SCHEMA extensions;
-
--- =========================================
--- COMMON FUNCTIONS
--- =========================================
-
--- Auto-update updated_at
-CREATE OR REPLACE FUNCTION set_updated_at()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
-BEGIN
-  NEW.updated_at = now();
-  RETURN NEW;
-END;
-$$;
-
--- Validate mark score against component max
-CREATE OR REPLACE FUNCTION validate_mark_score()
-RETURNS TRIGGER LANGUAGE plpgsql AS $$
-DECLARE
-  max_val NUMERIC;
-BEGIN
-  SELECT max_mark INTO max_val
-  FROM assessment_components
-  WHERE id = NEW.component_id;
-
-  IF NEW.raw_score IS NOT NULL AND NEW.raw_score > max_val THEN
-    RAISE EXCEPTION
-      'raw_score (%) exceeds max_mark (%) for component %',
-      NEW.raw_score, max_val, NEW.component_id;
-  END IF;
-
-  RETURN NEW;
-END;
-$$;
-
--- =========================================
--- ID GENERATION (PER YEAR SAFE)
--- =========================================
-
-CREATE TABLE id_counters (
-    year TEXT PRIMARY KEY,
-    student_seq INT DEFAULT 0,
-    staff_seq INT DEFAULT 0
-);
-
-CREATE OR REPLACE FUNCTION generate_student_id()
-RETURNS TEXT AS $$
-DECLARE
-    current_year TEXT := to_char(CURRENT_DATE, 'YYYY');
-    next_val INT;
-BEGIN
-    INSERT INTO id_counters (year, student_seq)
-    VALUES (current_year, 1)
-    ON CONFLICT (year)
-    DO UPDATE SET student_seq = id_counters.student_seq + 1
-    RETURNING student_seq INTO next_val;
-
-    RETURN 'NSR/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE OR REPLACE FUNCTION generate_staff_id()
-RETURNS TEXT AS $$
-DECLARE
-    current_year TEXT := to_char(CURRENT_DATE, 'YYYY');
-    next_val INT;
-BEGIN
-    INSERT INTO id_counters (year, staff_seq)
-    VALUES (current_year, 1)
-    ON CONFLICT (year)
-    DO UPDATE SET staff_seq = id_counters.staff_seq + 1
-    RETURNING staff_seq INTO next_val;
-
-    RETURN 'STF/' || LPAD(next_val::TEXT, 4, '0') || '/' || current_year;
-END;
-$$ LANGUAGE plpgsql;
-
--- =========================================
--- PEOPLE
--- =========================================
-
-CREATE TABLE staff (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id uuid UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
-    staff_id_string VARCHAR NOT NULL UNIQUE,
-    first_name VARCHAR NOT NULL,
-    last_name VARCHAR NOT NULL,
-    role VARCHAR NOT NULL CHECK (role IN ('admin','registrar','teacher')),
-    is_active BOOLEAN DEFAULT TRUE,
-    deleted_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
-);
-
-CREATE TABLE students (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id uuid UNIQUE REFERENCES auth.users(id) ON DELETE CASCADE,
-    student_id_string VARCHAR NOT NULL UNIQUE,
-    first_name VARCHAR NOT NULL,
-    middle_name VARCHAR,
-    last_name VARCHAR NOT NULL,
-    father_name VARCHAR NOT NULL,
-    grand_father_name VARCHAR,
-    date_of_birth DATE,
-    gender VARCHAR CHECK (gender IN ('Male','Female')),
-    phone VARCHAR,
-    address TEXT,
-    is_active BOOLEAN DEFAULT TRUE,
-    deleted_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
-);
-
--- =========================================
--- ACADEMIC STRUCTURE
--- =========================================
-
+-- =========================
+-- Academic Years
+-- =========================
 CREATE TABLE academic_years (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    label VARCHAR NOT NULL UNIQUE,
-    is_current BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    label varchar(50) NOT NULL UNIQUE,
+    is_current boolean DEFAULT false,
+    status varchar(20) NOT NULL DEFAULT 'PLANNING'
+        CHECK (status IN (
+            'PLANNING','REGISTRATION','ACTIVE','FINALIZED','ARCHIVED'
+        )),
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
--- Only one current year
-CREATE UNIQUE INDEX uq_one_current_year
+CREATE UNIQUE INDEX idx_one_current_year
 ON academic_years (is_current)
 WHERE is_current = true;
 
+CREATE UNIQUE INDEX idx_one_active_year
+ON academic_years (status)
+WHERE status = 'ACTIVE';
+
+CREATE UNIQUE INDEX idx_one_registration_year
+ON academic_years (status)
+WHERE status = 'REGISTRATION';
+
+
+-- =========================
+-- Terms
+-- =========================
 CREATE TABLE terms (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     academic_year_id uuid NOT NULL REFERENCES academic_years(id) ON DELETE CASCADE,
-    term_number INT NOT NULL CHECK (term_number IN (1,2,3)),
-    status VARCHAR NOT NULL DEFAULT 'upcoming'
+    term_number integer NOT NULL,
+    status varchar(20) DEFAULT 'upcoming'
         CHECK (status IN ('upcoming','active','grading','closed')),
-    start_date DATE,
-    end_date DATE,
-    is_locked BOOLEAN DEFAULT FALSE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    UNIQUE(academic_year_id, term_number),
-    CHECK (end_date IS NULL OR start_date IS NULL OR end_date >= start_date)
+    start_date date,
+    end_date date,
+    is_locked boolean DEFAULT false,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    UNIQUE (academic_year_id, term_number)
 );
 
-CREATE TABLE grades (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    level_name VARCHAR NOT NULL UNIQUE,
-    education_level VARCHAR(20)
-        CHECK (education_level IN ('kindergarten','primary','middle','highschool'))
-        NOT NULL DEFAULT 'primary',
-    display_order INT NOT NULL DEFAULT 0,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
-);
+CREATE INDEX idx_terms_year ON terms(academic_year_id);
 
-CREATE TABLE sections (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    grade_id uuid NOT NULL REFERENCES grades(id) ON DELETE RESTRICT,
-    label VARCHAR NOT NULL,
-    max_capacity INT DEFAULT 50,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    UNIQUE(grade_id, label)
-);
+CREATE UNIQUE INDEX idx_one_active_term_per_year
+ON terms (academic_year_id, status)
+WHERE status = 'active';
 
+
+-- =========================
+-- Subjects (GLOBAL)
+-- =========================
 CREATE TABLE subjects (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name VARCHAR NOT NULL UNIQUE,
-    code VARCHAR(10) UNIQUE,
-    category VARCHAR(50)
-        CHECK (category IN ('languages','sciences','mathematics','social_sciences','arts','technical','other'))
-        DEFAULT 'other',
-    is_core BOOLEAN DEFAULT FALSE,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name varchar(100) NOT NULL UNIQUE,
+    code varchar(10) UNIQUE,
+    category varchar(30) DEFAULT 'other'
+        CHECK (category IN (
+            'languages','sciences','mathematics','social_sciences',
+            'arts','technical','other'
+        )),
+    is_core boolean DEFAULT false,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
--- =========================================
--- GRADING STRUCTURE
--- =========================================
 
+-- =========================
+-- Grades (GLOBAL)
+-- =========================
+CREATE TABLE grades (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    level_name varchar(50) NOT NULL UNIQUE,
+    education_level varchar(20) DEFAULT 'primary',
+    display_order integer DEFAULT 0,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
+);
+
+CREATE INDEX idx_grades_active ON grades(is_active);
+
+
+-- =========================
+-- Sections (YEAR-SCOPED)
+-- =========================
+CREATE TABLE sections (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    grade_id uuid NOT NULL REFERENCES grades(id),
+    academic_year_id uuid NOT NULL REFERENCES academic_years(id),
+    label varchar(50) NOT NULL,
+    max_capacity integer DEFAULT 50,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    UNIQUE (grade_id, academic_year_id, label)
+);
+
+CREATE INDEX idx_sections_year ON sections(academic_year_id);
+CREATE INDEX idx_sections_grade ON sections(grade_id);
+
+
+-- =========================
+-- Assessment
+-- =========================
 CREATE TABLE assessment_schemes (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name VARCHAR NOT NULL UNIQUE,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name varchar(100) NOT NULL UNIQUE,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
 CREATE TABLE assessment_components (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    scheme_id uuid NOT NULL REFERENCES assessment_schemes(id) ON DELETE RESTRICT,
-    label VARCHAR NOT NULL,
-    max_mark NUMERIC(5,2) NOT NULL CHECK (max_mark > 0),
-    weight_percentage INT NOT NULL CHECK (weight_percentage > 0 AND weight_percentage <= 100),
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    UNIQUE(scheme_id, label)
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    scheme_id uuid NOT NULL REFERENCES assessment_schemes(id) ON DELETE CASCADE,
+    label varchar(50) NOT NULL,
+    max_mark numeric(5,2) NOT NULL,
+    weight_percentage integer NOT NULL CHECK (weight_percentage > 0 AND weight_percentage <= 100),
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    UNIQUE (scheme_id, label)
 );
 
+CREATE INDEX idx_components_scheme ON assessment_components(scheme_id);
+
+
+-- =========================
+-- Grade Subject Mapping (VERSIONED)
+-- =========================
 CREATE TABLE grade_subject_schemes (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     grade_id uuid NOT NULL REFERENCES grades(id) ON DELETE RESTRICT,
     subject_id uuid NOT NULL REFERENCES subjects(id) ON DELETE RESTRICT,
     scheme_id uuid NOT NULL REFERENCES assessment_schemes(id) ON DELETE RESTRICT,
-    is_optional BOOLEAN DEFAULT FALSE,
-    is_active BOOLEAN DEFAULT TRUE,
-    effective_from TIMESTAMPTZ DEFAULT now(),
-    effective_until TIMESTAMPTZ,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+    academic_year_id uuid NOT NULL REFERENCES academic_years(id) ON DELETE CASCADE,
+    stream_type varchar(20) NULL
+        CHECK (stream_type IN ('natural', 'social') OR stream_type IS NULL),
+    is_optional boolean DEFAULT false,
+    is_active boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    UNIQUE (grade_id, subject_id, academic_year_id, stream_type)
 );
 
--- =========================================
--- ENROLLMENT & ASSIGNMENTS
--- =========================================
+COMMENT ON COLUMN grade_subject_schemes.stream_type
+    IS 'NULL = all streams, natural = Natural Science, social = Social Science';
 
+CREATE INDEX idx_gss_grade ON grade_subject_schemes(grade_id);
+CREATE INDEX idx_gss_subject ON grade_subject_schemes(subject_id);
+CREATE INDEX idx_gss_year ON grade_subject_schemes(academic_year_id);
+CREATE INDEX idx_gss_grade_year ON grade_subject_schemes(grade_id, academic_year_id);
+CREATE INDEX idx_gss_subject_year ON grade_subject_schemes(subject_id, academic_year_id);
+CREATE INDEX idx_grade_subject_stream ON grade_subject_schemes(grade_id, stream_type);
+
+
+-- =========================
+-- Students / Guardians
+-- =========================
+CREATE TABLE students (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NULL,
+    student_id varchar(20) NOT NULL UNIQUE,
+    first_name varchar(50) NOT NULL,
+    father_name varchar(50) NOT NULL,
+    grand_father_name varchar(50),
+    date_of_birth date,
+    gender varchar(10),
+    phone varchar(20),
+    address text,
+    is_active boolean DEFAULT true,
+    deleted_at timestamptz,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
+);
+
+CREATE TABLE guardians (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    first_name varchar(100) NOT NULL,
+    last_name varchar(100) NOT NULL,
+    relation_type varchar(20),
+    phone varchar(20),
+    created_at timestamptz DEFAULT now()
+);
+
+CREATE TABLE student_guardians (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id uuid NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    guardian_id uuid NOT NULL REFERENCES guardians(id) ON DELETE CASCADE,
+    relationship varchar(30),
+    is_primary boolean DEFAULT false,
+    created_at timestamptz DEFAULT now(),
+    UNIQUE (student_id, guardian_id)
+);
+
+CREATE UNIQUE INDEX one_primary_guardian_per_student
+ON student_guardians (student_id)
+WHERE is_primary = true;
+
+CREATE INDEX idx_student_guardians_student ON student_guardians(student_id);
+CREATE INDEX idx_student_guardians_guardian ON student_guardians(guardian_id);
+
+
+-- =========================
+-- Enrollments (CORE)
+-- =========================
 CREATE TABLE enrollments (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    student_id uuid NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
-    section_id uuid NOT NULL REFERENCES sections(id) ON DELETE RESTRICT,
-    academic_year_id uuid NOT NULL REFERENCES academic_years(id) ON DELETE RESTRICT,
-    status VARCHAR CHECK (status IN ('Current','Promoted','Failed','Withdrawn')),
-    final_average NUMERIC(5,2),
-    conduct_grade VARCHAR(2)
-        CHECK (conduct_grade IN ('A','B','C','D','F')),
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-    UNIQUE(student_id, academic_year_id)
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id uuid NOT NULL REFERENCES students(id),
+    section_id uuid NOT NULL REFERENCES sections(id),
+    status varchar(20) DEFAULT 'Active'
+        CHECK (status IN ('Active','Transferred','Withdrawn')),
+    created_at timestamptz DEFAULT now()
 );
 
-CREATE TABLE assignments (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    staff_id uuid REFERENCES staff(id) ON DELETE SET NULL,
-    grade_subject_id uuid NOT NULL REFERENCES grade_subject_schemes(id) ON DELETE RESTRICT,
-    section_id uuid NOT NULL REFERENCES sections(id) ON DELETE RESTRICT,
-    term_id uuid NOT NULL REFERENCES terms(id) ON DELETE RESTRICT,
-    is_active BOOLEAN DEFAULT TRUE,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now()
+CREATE UNIQUE INDEX uq_active_enrollment
+ON enrollments (student_id, section_id)
+WHERE status = 'Active';
+
+CREATE INDEX idx_enrollments_student ON enrollments(student_id);
+CREATE INDEX idx_enrollments_section ON enrollments(section_id);
+
+
+-- =========================
+-- Staff
+-- =========================
+CREATE TABLE staff (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid,
+    staff_id_string varchar UNIQUE NOT NULL,
+    first_name varchar NOT NULL,
+    last_name varchar NOT NULL,
+    middle_name varchar,
+    role varchar NOT NULL
+        CHECK (role IN ('admin', 'teacher', 'registrar')),
+    department varchar,
+    phone varchar,
+    email varchar,
+    gender varchar(10),
+    photo_url text,
+    hire_date date,
+    national_id varchar,
+    username varchar UNIQUE,
+    is_active boolean DEFAULT true,
+    deleted_at timestamptz,
+    must_change_password boolean DEFAULT true,
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now()
 );
 
--- =========================================
--- MARKS (CRITICAL TABLE)
--- =========================================
+CREATE INDEX idx_staff_role ON staff(role);
+CREATE INDEX idx_staff_active ON staff(is_active);
 
+
+-- =========================
+-- ID Counters
+-- =========================
+CREATE TABLE id_counters (
+    id_type text NOT NULL,
+    year integer NOT NULL,
+    seq integer DEFAULT 0,
+    PRIMARY KEY (id_type, year)
+);
+
+
+-- =========================
+-- Teaching Assignments (LIFECYCLE)
+-- =========================
+CREATE TABLE teaching_assignments (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    grade_subject_id uuid NOT NULL REFERENCES grade_subject_schemes(id),
+    section_id uuid NOT NULL REFERENCES sections(id),
+    staff_id uuid NOT NULL REFERENCES staff(id),
+    assigned_at timestamptz NOT NULL DEFAULT now(),
+    ended_at timestamptz NULL,
+    is_active boolean NOT NULL DEFAULT true,
+    created_by uuid NULL REFERENCES staff(id),
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    CONSTRAINT chk_assignment_dates CHECK (ended_at IS NULL OR ended_at >= assigned_at)
+);
+
+CREATE UNIQUE INDEX uq_active_assignment
+ON teaching_assignments (grade_subject_id, section_id)
+WHERE is_active = true;
+
+CREATE INDEX idx_assignment_section ON teaching_assignments(section_id);
+CREATE INDEX idx_assignment_staff ON teaching_assignments(staff_id);
+CREATE INDEX idx_assignment_grade_subject ON teaching_assignments(grade_subject_id);
+CREATE INDEX idx_assignment_active ON teaching_assignments(is_active);
+
+
+-- =========================
+-- Marks
+-- =========================
 CREATE TABLE marks (
-    id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
-    enrollment_id uuid NOT NULL REFERENCES enrollments(id) ON DELETE RESTRICT,
-    assignment_id uuid NOT NULL REFERENCES assignments(id) ON DELETE RESTRICT,
-    component_id uuid NOT NULL REFERENCES assessment_components(id) ON DELETE RESTRICT,
-    raw_score NUMERIC(5,2) CHECK (raw_score >= 0),
-    status VARCHAR NOT NULL DEFAULT 'present'
-        CHECK (status IN ('present','absent','exempt','makeup','medical')),
-    recorded_by uuid REFERENCES auth.users(id),
-    change_history JSONB DEFAULT '[]'::jsonb,
-    created_at TIMESTAMPTZ DEFAULT now(),
-    updated_at TIMESTAMPTZ DEFAULT now(),
-
-    -- Prevent invalid logic
-    CHECK (
-      (status = 'present' AND raw_score IS NOT NULL)
-      OR
-      (status <> 'present' AND raw_score IS NULL)
-    ),
-
-    UNIQUE(enrollment_id, assignment_id, component_id)
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    enrollment_id uuid NOT NULL REFERENCES enrollments(id),
+    teaching_assignment_id uuid NOT NULL REFERENCES teaching_assignments(id),
+    component_id uuid NOT NULL REFERENCES assessment_components(id),
+    term_id uuid NOT NULL REFERENCES terms(id),
+    raw_score numeric(5,2),
+    mark_status varchar(20) CHECK (mark_status IN ('ABSENT')),
+    created_by uuid NOT NULL REFERENCES staff(id),
+    updated_by uuid REFERENCES staff(id),
+    created_at timestamptz DEFAULT now(),
+    updated_at timestamptz DEFAULT now(),
+    CONSTRAINT chk_absent_no_score CHECK (mark_status != 'ABSENT' OR raw_score IS NULL),
+    UNIQUE (enrollment_id, teaching_assignment_id, component_id, term_id)
 );
 
--- =========================================
--- SEED (MINIMAL)
--- =========================================
+CREATE INDEX idx_marks_enrollment ON marks(enrollment_id);
+CREATE INDEX idx_marks_term ON marks(term_id);
 
-INSERT INTO assessment_schemes (id, name, is_active)
-VALUES (uuid_generate_v4(), 'Ethiopian National Curriculum', TRUE)
-ON CONFLICT (name) DO NOTHING;
+
+-- =========================
+-- Enrollment Results (YEARLY)
+-- =========================
+CREATE TABLE enrollment_results (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    enrollment_id uuid NOT NULL UNIQUE REFERENCES enrollments(id),
+    final_average numeric(5,2),
+    recommended_outcome varchar(20) NOT NULL
+        CHECK (recommended_outcome IN ('PROMOTED', 'REPEATED', 'FINISHED')),
+    official_outcome varchar(20) NOT NULL
+        CHECK (official_outcome IN ('PROMOTED', 'REPEATED', 'FINISHED')),
+    decided_by uuid NULL REFERENCES staff(id),
+    decided_at timestamptz DEFAULT now(),
+    remarks text NULL,
+    created_at timestamptz DEFAULT now()
+);
+
+
+-- =========================
+-- Term Results (SNAPSHOT)
+-- =========================
+CREATE TABLE student_term_results (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    enrollment_id uuid NOT NULL REFERENCES enrollments(id),
+    student_id uuid NOT NULL REFERENCES students(id),
+    section_id uuid NOT NULL REFERENCES sections(id),
+    term_id uuid NOT NULL REFERENCES terms(id),
+    academic_year_id uuid NOT NULL REFERENCES academic_years(id),
+    average numeric(5,2) NOT NULL,
+    rank integer NOT NULL,
+    total_subjects integer NOT NULL,
+    subjects_snapshot jsonb DEFAULT '[]'::jsonb,
+    finalized_at timestamptz NOT NULL DEFAULT now(),
+    finalized_by uuid NOT NULL,
+    UNIQUE (enrollment_id, term_id)
+);
+
+CREATE INDEX idx_term_results_section_term
+ON student_term_results(section_id, term_id);
+
+CREATE INDEX idx_term_results_student
+ON student_term_results(student_id);

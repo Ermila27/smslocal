@@ -5,7 +5,6 @@ import { AssessmentService } from '@/modules/academic/service/assessment.service
 import { AssessmentRepository } from '@/infrastructure/supabase/repositories/assessment.repository';
 import { handleError, AppErrorResult } from '@/core/errors';
 import type {
-  AssessmentScheme,
   AssessmentSchemeWithStats,
   SchemeComponent,
   CreateAssessmentSchemeDto,
@@ -60,7 +59,7 @@ export async function getAssessmentSchemeByIdAction(schemeId: string): Promise<A
   }
 }
 
-export async function getAssessmentSchemeWithComponentsAction(schemeId: string): Promise<ActionResult<{ scheme: AssessmentSchemeWithStats | null; components: SchemeComponent[]; currentTotal: number; remainingWeight: number }>> {
+export async function getAssessmentSchemeWithComponentsAction(schemeId: string): Promise<ActionResult<{ scheme: AssessmentSchemeWithStats | null; components: SchemeComponent[]; currentTotal: number; remainingWeight: number; isLocked: boolean; }>> {
   try {
     const result = await service.getSchemeWithComponents(schemeId);
     return { success: true, data: result };

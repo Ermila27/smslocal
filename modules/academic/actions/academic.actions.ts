@@ -1,35 +1,251 @@
-// modules/academic/actions/academic.actions.ts
 'use server';
 
 import { createSupabaseServerClient } from '@/infrastructure/supabase/server';
 import { AcademicService } from '../service/academic.service';
 import { AcademicRepository } from '@/infrastructure/supabase/repositories/academic.repository';
 import { academicValidation } from '../validation/academic.schema';
-import { handleError, AppErrorResult } from '@/core/errors';
+import { getValidAcademicYearRange } from '@/lib/ethio-calendar';
+import { handleError, type AppErrorResult } from '@/core/errors';
+
 import type {
-  CreateAcademicYearDto,
-  CreateTermDto,
-  UpdateTermStatusDto,
-  CreateGradeDto,
-  UpdateGradeDto,
-  ToggleGradeStatusDto,
-  CreateSectionDto,
-  CreateSubjectDto,
-  UpdateSubjectDto,
-  AssignSubjectsToGradeDto,
+  AcademicYear,
+  Term,
+  Grade,
+  Section,
 } from '../types/academic.types';
 
 const repository = new AcademicRepository();
 const service = new AcademicService(repository);
 
-export type ActionResult<T = unknown> = {
-  success: boolean;
-  data?: T;
-  message?: string;
-  error?: AppErrorResult;
-};
+export type ActionResult<T = unknown> =
+  | { success: true; data: T; message?: string; error?: never }
+  | { success: false; data?: never; message?: string; error: AppErrorResult };
 
 export type SeedLevel = 'kindergarten' | 'primary' | 'middle' | 'highschool' | 'kg-to-8' | 'all';
+
+// ======================================================
+// YEARS
+// ======================================================
+
+export async function getAllAcademicYearsAction(): Promise<ActionResult<AcademicYear[]>> {
+  try {
+    const data = await service.getAllAcademicYears();
+    return { success: true, data };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function createAcademicYearAction(input: { label: string }): Promise<ActionResult<AcademicYear>> {
+  try {
+    const parsed = academicValidation.createAcademicYear.parse(input);
+
+    // Server-side range validation (don't trust UI)
+    const [startStr] = parsed.label.split('/');
+    const startYear = parseInt(startStr, 10);
+    const { minYear, maxYear } = getValidAcademicYearRange();
+    if (startYear < minYear || startYear > maxYear) {
+      throw new Error(
+        `Academic year must be between ${minYear}/${minYear + 1} and ${maxYear}/${maxYear + 1}`
+      );
+    }
+
+    const data = await service.createAcademicYear(parsed);
+    return { success: true, data, message: `Academic year ${data.label} created successfully` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function transitionAcademicYearStatusAction(input: {
+  year_id: string;
+  status: 'PLANNING' | 'REGISTRATION' | 'ACTIVE' | 'FINALIZED' | 'ARCHIVED';
+}): Promise<ActionResult<AcademicYear>> {
+  try {
+    const parsed = academicValidation.transitionAcademicYearStatus.parse(input);
+    const data = await service.transitionAcademicYearStatus(parsed.year_id, parsed.status);
+    return { success: true, data, message: `Academic year status changed to ${parsed.status}` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+// ======================================================
+// TERMS
+// ======================================================
+
+export async function createTermAction(input: {
+  academic_year_id: string;
+  term_number: number;
+  start_date?: string;
+  end_date?: string;
+}): Promise<ActionResult<Term>> {
+  try {
+    const parsed = academicValidation.createTerm.parse(input);
+    const data = await service.createTerm(parsed);
+    return { success: true, data, message: `Term ${data.term_number} created successfully` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function bulkCreateTermsAction(input: { year_id: string; count: number }): Promise<ActionResult<Term[]>> {
+  try {
+    const parsed = academicValidation.bulkCreateTerms.parse(input);
+    const data = await service.bulkCreateTerms(parsed.year_id, parsed.count);
+    return { success: true, data, message: `Successfully initialized ${parsed.count} terms` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function transitionTermStatusAction(input: {
+  term_id: string;
+  status: 'upcoming' | 'active' | 'grading' | 'closed';
+}): Promise<ActionResult<Term>> {
+  try {
+    const parsed = academicValidation.transitionTermStatus.parse(input);
+    const data = await service.transitionTermStatus(parsed.term_id, parsed.status);
+    return { success: true, data, message: `Term status updated to ${parsed.status}` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function getTermsByAcademicYearAction(academicYearId: string): Promise<ActionResult<Term[]>> {
+  try {
+    const data = await service.getTermsByAcademicYear(academicYearId);
+    return { success: true, data };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+// ======================================================
+// GRADES
+// ======================================================
+
+export async function createGradeAction(input: {
+  level_name: string;
+  education_level?: string;
+  display_order?: number;
+}): Promise<ActionResult<Grade>> {
+  try {
+    const parsed = academicValidation.createGrade.parse(input);
+    const data = await service.createGrade(parsed);
+    return { success: true, data, message: `Grade "${data.level_name}" created successfully` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function updateGradeAction(input: {
+  grade_id: string;
+  level_name?: string;
+  education_level?: string;
+  display_order?: number;
+  is_active?: boolean;
+}): Promise<ActionResult<Grade>> {
+  try {
+    const parsed = academicValidation.updateGrade.parse(input);
+    const { grade_id, ...dto } = parsed;
+    const data = await service.updateGrade(grade_id, dto);
+    return { success: true, data, message: `Grade "${data.level_name}" updated` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function getAllGradesAction(): Promise<ActionResult<Grade[]>> {
+  try {
+    const data = await service.getAllGrades();
+    return { success: true, data };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function getGradeAction(gradeId: string): Promise<ActionResult<Grade>> {
+  try {
+    const data = await service.getGradeById(gradeId);
+    if (!data) return { success: false, error: { code: 'NOT_FOUND', message: 'Grade not found' } };
+    return { success: true, data };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+// ======================================================
+// SECTIONS
+// ======================================================
+
+export async function createSectionAction(input: {
+  academic_year_id: string;
+  grade_id: string;
+  label: string;
+  max_capacity?: number;
+}): Promise<ActionResult<Section>> {
+  try {
+    const parsed = academicValidation.createSection.parse(input);
+    const data = await service.createSection(parsed);
+    return { success: true, data, message: `Section "${data.label}" created successfully` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function bulkCreateSectionsAction(input: {
+  grade_id: string;
+  year_id: string;
+  count: number;
+}): Promise<ActionResult<Section[]>> {
+  try {
+    const parsed = academicValidation.bulkCreateSections.parse(input);
+    const data = await service.bulkCreateSections(parsed.grade_id, parsed.year_id, parsed.count);
+    return { success: true, data, message: `Successfully generated ${parsed.count} sections` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function updateSectionAction(input: {
+  section_id: string;
+  label?: string;
+  max_capacity?: number;
+  is_active?: boolean;
+}): Promise<ActionResult<Section>> {
+  try {
+    const parsed = academicValidation.updateSection.parse(input);
+    const { section_id, ...dto } = parsed;
+    const data = await service.updateSection(section_id, dto);
+    return { success: true, data, message: `Section updated` };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function getSectionsByGradeAction(gradeId: string, yearId?: string): Promise<ActionResult<Section[]>> {
+  try {
+    const data = await service.getSectionsByGrade(gradeId, yearId);
+    return { success: true, data };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+export async function getSectionAction(sectionId: string): Promise<ActionResult<Section>> {
+  try {
+    const data = await service.getSectionById(sectionId);
+    if (!data) return { success: false, error: { code: 'NOT_FOUND', message: 'Section not found' } };
+    return { success: true, data };
+  } catch (error) {
+    return { success: false, error: handleError(error) };
+  }
+}
+
+// ======================================================
+// SEEDING (Admin — direct RPC, bypasses service)
+// ======================================================
 
 interface SeedResult {
   level: string;
@@ -40,26 +256,10 @@ interface SeedResult {
   total_grades?: number;
 }
 
-export async function getSeedPreviewAction(level: SeedLevel): Promise<ActionResult> {
-  try {
-    const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.rpc('seed_grade_level', {
-      p_level: level,
-      p_dry_run: true,
-    });
-
-    if (error) throw new Error(error.message);
-
-    return { success: true, data: data as unknown as SeedResult };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
 export async function seedGradeLevelAction(level: SeedLevel): Promise<ActionResult> {
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.rpc('seed_grade_level', {
+    const { data, error } = await supabase.rpc('seed_grade_level' as any, {
       p_level: level,
       p_dry_run: false,
     });
@@ -75,394 +275,28 @@ export async function seedGradeLevelAction(level: SeedLevel): Promise<ActionResu
       success: true,
       data: result,
       message: totalCreated > 0
-        ? `Successfully created ${totalCreated} grade${totalCreated > 1 ? 's' : ''}${skippedCount > 0 ? `. ${skippedCount} skipped (already exist).` : '.'}`
+        ? `Created ${totalCreated} grade${totalCreated > 1 ? 's' : ''}${skippedCount > 0 ? `. ${skippedCount} skipped (already exist).` : '.'}`
         : skippedCount > 0
         ? `All ${skippedCount} grades already exist.`
         : 'No grades to create.',
     };
-  } catch (error: unknown) {
+  } catch (error) {
     return { success: false, error: handleError(error) };
   }
 }
 
-
-export async function getCurrentAcademicSetupAction(): Promise<ActionResult> {
-  try {
-    const currentYear = await service.getCurrentAcademicYear();
-    const terms = currentYear 
-      ? await service.getTermsByAcademicYear(currentYear.id) 
-      : [];
-
-    return {
-      success: true,
-      data: {
-        currentYear,
-        terms,
-      },
-    };
-  } catch (error: unknown) {
-    return { 
-      success: false, 
-      error: handleError(error) 
-    };
-  }
-}
-
-export async function getAllGradesAction(): Promise<ActionResult> {
-  try {
-    const grades = await service.getAllGrades();
-    return { success: true, data: grades };
-  } catch (error: unknown) {
-    return { 
-      success: false, 
-      error: handleError(error) 
-    };
-  }
-}
-
-export async function getGradesWithStatsAction(): Promise<ActionResult> {
-  try {
-    const grades = await service.getGradesWithStats();
-    return { success: true, data: grades };
-  } catch (error: unknown) {
-    return { 
-      success: false, 
-      error: handleError(error) 
-    };
-  }
-}
-
-export async function getSectionsByGradeAction(gradeId: string): Promise<ActionResult> {
-  try {
-    const sections = await service.getSectionsByGrade(gradeId);
-    return { success: true, data: sections };
-  } catch (error: unknown) {
-    return { 
-      success: false, 
-      error: handleError(error) 
-    };
-  }
-}
-
-
-// ====================== WRITE ACTIONS ======================
-
-export async function createAcademicYearAction(formData: CreateAcademicYearDto): Promise<ActionResult> {
-  try {
-    const validated = academicValidation.createAcademicYear.parse(formData);
-
-    const result = await service.createAcademicYear(validated);
-
-    return {
-      success: true,
-      data: result,
-      message: `Academic year ${result.label} created successfully`,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-export async function setCurrentAcademicYearAction(input: { year_id: string }): Promise<ActionResult> {
-  try {
-    const validated = academicValidation.setCurrentAcademicYear.parse(input);
-
-    const result = await service.setCurrentAcademicYear(validated.year_id);
-
-    return {
-      success: true,
-      data: result,
-      message: `Academic year "${result.newYear.label}" is now the current year.${
-        result.previousYear
-          ? ` Previous year "${result.previousYear.label}" has been deactivated.`
-          : ''
-      }`,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-// ====================== READ ACTIONS ======================
-
-export async function getAllAcademicYearsAction(): Promise<ActionResult> {
-  try {
-    const data = await service.getAllAcademicYears();
-
-    return {
-      success: true,
-      data,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-export async function getTermsByAcademicYearAction(academicYearId: string): Promise<ActionResult> {
-  try {
-    const data = await service.getTermsByAcademicYear(academicYearId);
-
-    return {
-      success: true,
-      data,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-// ====================== GRADE ACTIONS ======================
-
-export async function createGradeAction(dto: CreateGradeDto): Promise<ActionResult> {
-  try {
-    academicValidation.createGrade.parse(dto);
-    const result = await service.createGrade(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `Grade "${result.level_name}" created successfully`,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-export async function updateGradeAction(dto: UpdateGradeDto): Promise<ActionResult> {
-  try {
-    const result = await service.updateGrade(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `Grade renamed to "${result.level_name}"`,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-export async function toggleGradeStatusAction(dto: ToggleGradeStatusDto): Promise<ActionResult> {
-  try {
-    const result = await service.toggleGradeStatus(dto);
-    const newStatus = result.grade.is_active ? 'activated' : 'deactivated';
-
-    return {
-      success: true,
-      data: result,
-      message: `Grade "${result.grade.level_name}" has been ${newStatus}`,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-// ====================== SECTION & TERM ACTIONS ======================
-
-export async function createSectionAction(dto: CreateSectionDto): Promise<ActionResult> {
-  try {
-    academicValidation.createSection.parse(dto);
-    const result = await service.createSection(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `Section "${result.label}" created successfully`,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-export async function createTermAction(dto: CreateTermDto): Promise<ActionResult> {
-  try {
-    academicValidation.createTerm.parse(dto);
-    const result = await service.createTerm(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `Term ${result.term_number} created successfully`,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-export async function updateTermStatusAction(dto: UpdateTermStatusDto): Promise<ActionResult> {
-  try {
-    academicValidation.updateTermStatus.parse(dto);
-    const result = await service.updateTermStatus(dto.term_id, dto.status);
-
-    return {
-      success: true,
-      data: result,
-      message: `Term status updated to ${dto.status}`,
-    };
-  } catch (error: unknown) {
-    return {
-      success: false,
-      error: handleError(error),
-    };
-  }
-}
-
-// ====================== SUBJECT ACTIONS ======================
-
-export async function getAllSubjectsAction(): Promise<ActionResult> {
-  try {
-    const subjects = await service.getSubjectsWithStats();
-    return { success: true, data: subjects };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function getActiveSubjectsAction(): Promise<ActionResult> {
-  try {
-    const subjects = await service.getActiveSubjects();
-    return { success: true, data: subjects };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function createSubjectAction(dto: CreateSubjectDto): Promise<ActionResult> {
-  try {
-    academicValidation.createSubject.parse(dto);
-    const result = await service.createSubject(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `Subject "${result.name}" created successfully`,
-    };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function updateSubjectAction(dto: UpdateSubjectDto): Promise<ActionResult> {
-  try {
-    academicValidation.updateSubject.parse(dto);
-    const result = await service.updateSubject(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `Subject "${result.name}" updated successfully`,
-    };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function toggleSubjectStatusAction(subjectId: string): Promise<ActionResult> {
-  try {
-    const result = await service.toggleSubjectStatus(subjectId);
-
-    return {
-      success: true,
-      data: result,
-      message: `Subject "${result.name}" is now ${result.is_active ? 'active' : 'inactive'}`,
-    };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-// ====================== GRADE SUBJECT ASSIGNMENT ACTIONS ======================
-
-export async function getSubjectsForGradeAction(gradeId: string, streamType?: 'natural' | 'social' | null): Promise<ActionResult> {
-  try {
-    const subjects = await service.getSubjectsForGrade(gradeId, streamType);
-    return { success: true, data: subjects };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function getGradeSubjectAssignmentsAction(gradeId: string): Promise<ActionResult> {
-  try {
-    const assignments = await service.getGradeSubjectWithDetails(gradeId);
-    return { success: true, data: assignments };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function getGradeSubjectsByGradesAction(gradeIds: string[]): Promise<ActionResult> {
-  try {
-    const assignments = await service.getGradeSubjectsWithDetailsByGrades(gradeIds);
-    return { success: true, data: assignments };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function assignSubjectsToGradeAction(dto: AssignSubjectsToGradeDto): Promise<ActionResult> {
-  try {
-    academicValidation.assignSubjectsToGrade.parse(dto);
-    const result = await service.assignSubjectsToGrade(dto);
-
-    return {
-      success: true,
-      data: result,
-      message: `${result.length} subject(s) assigned to grade`,
-    };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function removeGradeSubjectAction(assignmentId: string): Promise<ActionResult> {
-  try {
-    await service.removeGradeSubject(assignmentId);
-    return { success: true, message: 'Subject removed from grade' };
-  } catch (error: unknown) {
-    return { success: false, error: handleError(error) };
-  }
-}
-
-export async function getAssessmentSchemesAction(): Promise<ActionResult> {
+export async function getSeedPreviewAction(level: SeedLevel): Promise<ActionResult> {
   try {
     const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase
-      .from('assessment_schemes')
-      .select('id, name')
-      .eq('is_active', true)
-      .order('name');
+    const { data, error } = await supabase.rpc('seed_grade_level' as any, {
+      p_level: level,
+      p_dry_run: true,
+    });
 
     if (error) throw new Error(error.message);
-    return { success: true, data: data ?? [] };
-  } catch (error: unknown) {
+
+    return { success: true, data: data as unknown as SeedResult };
+  } catch (error) {
     return { success: false, error: handleError(error) };
   }
 }

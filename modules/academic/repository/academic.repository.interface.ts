@@ -1,77 +1,148 @@
 // modules/academic/repository/academic.repository.interface.ts
+
 import type {
   AcademicYear,
   Term,
-  TermStatus,
   Grade,
   Section,
-  SectionWithStats,
-  GradeWithStats,
-  Subject,
-  SubjectWithStats,
-  GradeSubjectAssignment,
-  GradeSubjectWithDetails,
-  SubjectForGrade,
+  GradeSubjectScheme,
+} from "@/infrastructure/supabase/database.types";
+
+import type {
   CreateAcademicYearDto,
   CreateTermDto,
-  UpdateTermStatusDto,
   CreateGradeDto,
-  UpdateGradeDto,
-  ToggleGradeStatusDto,
   CreateSectionDto,
-  CreateSubjectDto,
-  UpdateSubjectDto,
-  AssignSubjectsToGradeDto,
-  UpdateGradeSubjectDto,
-} from '../types/academic.types';
+  UpdateGradeDto,
+  UpdateSectionDto,
+} from "@/modules/academic/types";
+
+import type {
+  AcademicPhase,
+  TermStatus,
+} from "@/modules/academic/types/academic.types";
+
+// ======================================================
+// Academic Repository Interface
+// ------------------------------------------------------
+// Pure persistence contract for the academic domain.
+//
+// Covers: academic_years, terms, grades, sections
+//
+// Repository returns FACTS only.
+// No business rules, no workflow policy, no setup readiness.
+// ======================================================
 
 export interface IAcademicRepository {
-  // ====================== Academic Year (Yearly Setup) ======================
-  createAcademicYear(dto: CreateAcademicYearDto): Promise<AcademicYear>;
+  // ======================================================
+  // Academic Years
+  // ======================================================
+
+  createAcademicYear(
+    dto: CreateAcademicYearDto
+  ): Promise<AcademicYear>;
+
+  getAcademicYearById(
+    yearId: string
+  ): Promise<AcademicYear | null>;
+
   getCurrentAcademicYear(): Promise<AcademicYear | null>;
-  getAcademicYearById(yearId: string): Promise<AcademicYear | null>;
+
   getAllAcademicYears(): Promise<AcademicYear[]>;
-  setCurrentAcademicYear(yearId: string): Promise<void>;
 
-  // ====================== Term (Yearly Setup) ======================
-  createTerm(dto: CreateTermDto): Promise<Term>;
-  getTermById(termId: string): Promise<Term | null>;
-  getTermsByAcademicYear(academicYearId: string): Promise<Term[]>;
-  updateTermStatus(termId: string, status: TermStatus): Promise<Term>;
+  transitionAcademicYearStatus(
+    yearId: string,
+    status: AcademicPhase
+  ): Promise<AcademicYear>;
 
-  // ====================== Grades (Structural - Infrequent) ======================
-  createGrade(dto: CreateGradeDto): Promise<Grade>;
+  // ======================================================
+  // Terms
+  // ======================================================
+
+  createTerm(
+    dto: CreateTermDto
+  ): Promise<Term>;
+
+  getTermById(
+    termId: string
+  ): Promise<Term | null>;
+
+  getTermsByAcademicYear(
+    yearId: string
+  ): Promise<Term[]>;
+
+  getActiveTermByAcademicYear(
+    yearId: string
+  ): Promise<Term | null>;
+
+  transitionTermStatus(
+    termId: string,
+    status: TermStatus
+  ): Promise<Term>;
+
+  // ======================================================
+  // Grades (Global Master Data)
+  // ======================================================
+
+  createGrade(
+    dto: CreateGradeDto
+  ): Promise<Grade>;
+
   getAllGrades(): Promise<Grade[]>;
-  getGradeById(gradeId: string): Promise<Grade | null>;
-  getGradesWithStats(): Promise<GradeWithStats[]>;
-  getGradeWithStats(gradeId: string): Promise<GradeWithStats | null>;
-  updateGrade(gradeId: string, levelName: string): Promise<Grade>;
-  toggleGradeStatus(gradeId: string): Promise<Grade>;
-  gradeHasAssignments(gradeId: string): Promise<boolean>;
 
-  // ====================== Section (Structural - Infrequent) ======================
-  createSection(dto: CreateSectionDto): Promise<Section>;
-  getSectionsByGrade(gradeId: string): Promise<Section[]>;
-  getSectionWithStats(sectionId: string): Promise<SectionWithStats | null>;
-  getSectionById(sectionId: string): Promise<Section | null>;
+  getGradeById(
+    gradeId: string
+  ): Promise<Grade | null>;
 
-  // ====================== Subjects (Static Structure) ======================
-  createSubject(dto: CreateSubjectDto): Promise<Subject>;
-  getAllSubjects(): Promise<Subject[]>;
-  getActiveSubjects(): Promise<Subject[]>;
-  getSubjectById(subjectId: string): Promise<Subject | null>;
-  updateSubject(dto: UpdateSubjectDto): Promise<Subject>;
-  toggleSubjectStatus(subjectId: string): Promise<Subject>;
-  getSubjectsWithStats(): Promise<SubjectWithStats[]>;
+  updateGrade(
+    gradeId: string,
+    dto: UpdateGradeDto
+  ): Promise<Grade>;
 
-  // ====================== Grade Subject Assignment (Flexible) ======================
-  getSubjectsForGrade(gradeId: string, streamType?: 'natural' | 'social' | null): Promise<SubjectForGrade[]>;
-  getGradeSubjectAssignments(gradeId: string): Promise<GradeSubjectAssignment[]>;
-  getGradeSubjectsByGrades(gradeIds: string[]): Promise<Record<string, GradeSubjectAssignment[]>>;
-  assignSubjectsToGrade(dto: AssignSubjectsToGradeDto): Promise<GradeSubjectAssignment[]>;
-  updateGradeSubject(dto: UpdateGradeSubjectDto): Promise<GradeSubjectAssignment>;
-  removeGradeSubject(assignmentId: string): Promise<void>;
-  getGradeSubjectWithDetails(gradeId: string): Promise<GradeSubjectWithDetails[]>;
-  getGradeSubjectsWithDetailsByGrades(gradeIds: string[]): Promise<Record<string, GradeSubjectWithDetails[]>>;
-  getGradeSubjectById(gradeSubjectId: string): Promise<GradeSubjectWithDetails | null>;
+  getGradeSubjectById(
+    id: string
+  ): Promise<GradeSubjectScheme | null>;
+
+  // ======================================================
+  // Sections (Year-Scoped)
+  // ======================================================
+
+  createSection(
+    dto: CreateSectionDto
+  ): Promise<Section>;
+
+  getSectionById(
+    sectionId: string
+  ): Promise<Section | null>;
+
+  getSectionsByGrade(
+    gradeId: string,
+    academicYearId?: string
+  ): Promise<Section[]>;
+
+  getSectionsByAcademicYear(
+    academicYearId: string
+  ): Promise<Section[]>;
+
+  updateSection(
+    sectionId: string,
+    dto: UpdateSectionDto
+  ): Promise<Section>;
+
+  // ======================================================
+  // Truth Queries
+  // Repository returns facts. Service interprets meaning.
+  // ======================================================
+
+  sectionHasActiveEnrollments(
+    sectionId: string
+  ): Promise<boolean>;
+
+  mappingHasRecordedMarks(
+    gradeSubjectSchemeId: string
+  ): Promise<boolean>;
+
+  schemeHasRecordedMarks(
+    schemeId: string
+  ): Promise<boolean>;
 }

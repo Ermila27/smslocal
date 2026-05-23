@@ -1,55 +1,90 @@
 @import "tailwindcss";
 
 @theme {
-  /* --- Brand Primary --- */
-  --color-primary: #184B8D;
+  /* --- Stripe-Inspired Brand Palette --- */
+  --color-primary: #6366f1;           /* Indigo-600 */
   --color-primary-foreground: #ffffff;
   
-  /* --- System Sidebar (The ERP Look) --- */
-  --color-sidebar-bg: #0f172a;       /* Slate 900 */
-  --color-sidebar-header: #020617;   /* Slate 950 */
-  --color-sidebar-text: #cbd5e1;     /* Slate 300 */
-  --color-sidebar-hover: #1e293b;    /* Slate 800 */
-  --color-sidebar-active-border: #3b82f6; /* Blue 500 */
+  /* --- Surface Colors --- */
+  --color-background: #f6f9fc;        /* Stripe's classic off-white */
+  --color-foreground: #1a1f36;        /* Deep navy-slate for text */
   
-  /* --- Base UI --- */
-  --color-background: #ffffff;
-  --color-foreground: #111111;
-  
+  /* --- Card & Sidebar (Clean & Modern) --- */
   --color-card: #ffffff;
-  --color-card-foreground: #111111;
+  --color-card-foreground: #1a1f36;
   
-  --color-muted: #f1f5f9;           /* Slate 100 */
-  --color-muted-foreground: #64748b;
+  --color-sidebar-bg: #ffffff;        /* White sidebar is more "Enterprise" */
+  --color-sidebar-text: #4f566b;      /* Slate-600 */
+  --color-sidebar-active-bg: #f0f4ff; /* Very light indigo tint */
+  --color-sidebar-active-text: #6366f1;
   
-  --color-border: #e2e8f0;          /* Slate 200 */
-  --color-input: #e2e8f0;
-  
-  --color-success: #16a34a;
-  --color-destructive: #dc2626;
+  /* --- Utility --- */
+  --color-border: #e3e8ee;            /* Very soft border */
+  --color-ring: rgba(99, 102, 241, 0.4);
 }
 
+/* --- Professional Typography --- */
 body {
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   background-color: var(--color-background);
   color: var(--color-foreground);
 }
 
 @layer components {
-  /* Consistent Action Buttons */
-  .btn-primary {
+  /* Enterprise Card Style */
+  .card-premium {
+    background: var(--color-card);
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.03), 0 1px 1px rgba(0, 0, 0, 0.05);
+    transition: box-shadow 0.2s ease;
+  }
+
+  .card-premium:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  /* Stripe-Style Primary Button */
+  .btn-enterprise {
     background-color: var(--color-primary);
     color: var(--color-primary-foreground);
-    border-radius: 4px; /* Sharper edges for enterprise feel */
-    padding: 8px 16px;
+    border-radius: 6px;
+    padding: 6px 12px;
     font-size: 14px;
-    font-weight: 500;
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
+    transition: all 0.15s ease;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid transparent;
   }
-  
-  /* Consistent Container Style */
-  .card {
-    background-color: var(--color-card);
-    border: 1px solid var(--color-border);
-    border-radius: 0px; /* Sharp, stable ERP style */
+
+  .btn-enterprise:hover {
+    transform: translateY(-1px);
+    filter: brightness(1.05);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 2px 4px rgba(0, 0, 0, 0.06);
+  }
+
+  .btn-enterprise:active {
+    transform: translateY(0);
+  }
+
+  /* Clean Sidebar Item */
+  .sidebar-item {
+    display: flex;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: 6px;
+    color: var(--color-sidebar-text);
+    font-weight: 500;
+    transition: all 0.2s;
+  }
+
+  .sidebar-item.active {
+    background-color: var(--color-sidebar-active-bg);
+    color: var(--color-sidebar-active-text);
   }
 }

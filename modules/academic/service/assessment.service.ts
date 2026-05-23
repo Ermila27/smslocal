@@ -48,10 +48,25 @@ export class AssessmentService {
   }
 
   async toggleSchemeStatus(schemeId: string): Promise<AssessmentScheme> {
+    const scheme = await this.repository.getSchemeById(schemeId);
+    if (!scheme) throw new Error('Scheme not found');
+
+    // If deactivating, check if it's in use
+    if (scheme.is_active) {
+      const usage = await this.repository.checkSchemeUsage(schemeId);
+      if (usage.inUse) {
+        throw new Error(`Cannot deactivate scheme: ${usage.reason}`);
+      }
+    }
+
     return this.repository.toggleSchemeStatus(schemeId);
   }
 
   async deleteScheme(schemeId: string): Promise<void> {
+    const usage = await this.repository.checkSchemeUsage(schemeId);
+    if (usage.inUse) {
+      throw new Error(`Business Logic Error: ${usage.reason}`);
+    }
     return this.repository.deleteScheme(schemeId);
   }
 
@@ -61,6 +76,11 @@ export class AssessmentService {
     }
     if (dto.weight_percentage < 0 || dto.weight_percentage > 100) {
       throw new Error('Weight percentage must be between 0 and 100');
+    }
+
+    const usage = await this.repository.checkSchemeUsage(dto.scheme_id);
+    if (usage.inUse) {
+      throw new Error(`Business Logic Error: ${usage.reason}`);
     }
 
     const existingComponents = await this.repository.getComponentsByScheme(dto.scheme_id);
@@ -92,6 +112,11 @@ export class AssessmentService {
       const component = await this.repository.getComponentWithStats(dto.component_id);
       if (!component) throw new Error('Component not found');
 
+      const usage = await this.repository.checkSchemeUsage(component.scheme_id);
+      if (usage.inUse) {
+        throw new Error(`Business Logic Error: ${usage.reason}`);
+      }
+
       const allComponents = await this.repository.getComponentsByScheme(component.scheme_id);
       const currentTotal = allComponents.reduce((sum, c) => sum + c.weight_percentage, 0);
       const newTotal = currentTotal - component.weight_percentage + dto.weight_percentage;
@@ -107,6 +132,14 @@ export class AssessmentService {
   }
 
   async deleteComponent(componentId: string): Promise<void> {
+    const component = await this.repository.getComponentWithStats(componentId);
+    if (!component) throw new Error('Component not found');
+
+    const usage = await this.repository.checkSchemeUsage(component.scheme_id);
+    if (usage.inUse) {
+      throw new Error(`Business Logic Error: ${usage.reason}`);
+    }
+
     return this.repository.deleteComponent(componentId);
   }
 
@@ -115,10 +148,12 @@ export class AssessmentService {
     components: SchemeComponent[];
     currentTotal: number;
     remainingWeight: number;
+    isLocked: boolean;
   }> {
-    const [scheme, components] = await Promise.all([
+    const [scheme, components, usage] = await Promise.all([
       this.repository.getSchemeWithStats(schemeId),
       this.repository.getComponentsByScheme(schemeId),
+      this.repository.checkSchemeUsage(schemeId)
     ]);
 
     const currentTotal = components.reduce((sum, c) => sum + c.weight_percentage, 0);
@@ -128,6 +163,7 @@ export class AssessmentService {
       components,
       currentTotal,
       remainingWeight: 100 - currentTotal,
+      isLocked: usage.inUse,
     };
   }
 }

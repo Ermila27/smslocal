@@ -19,6 +19,7 @@ export interface IAssessmentRepository {
   updateScheme(dto: UpdateAssessmentSchemeDto): Promise<AssessmentScheme>;
   toggleSchemeStatus(schemeId: string): Promise<AssessmentScheme>;
   deleteScheme(schemeId: string): Promise<void>;
+  checkSchemeUsage(schemeId: string): Promise<{ inUse: boolean; reason?: string }>;
 
   // ====================== Scheme Components ======================
   createComponent(dto: CreateSchemeComponentDto): Promise<SchemeComponent>;

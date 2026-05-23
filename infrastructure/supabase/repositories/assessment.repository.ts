@@ -159,6 +159,27 @@ export class AssessmentRepository implements IAssessmentRepository {
     if (error) throw new Error(`Failed to delete scheme: ${error.message}`);
   }
 
+  async checkSchemeUsage(schemeId: string): Promise<{ inUse: boolean; reason?: string }> {
+    const supabase = await this.getClient();
+    
+    // Check if scheme is assigned to any subjects
+    const { data: mappings, error } = await supabase
+      .from('grade_subject_schemes')
+      .select('id')
+      .eq('scheme_id', schemeId)
+      .limit(1);
+
+    if (error) {
+      throw new Error(`Failed to check scheme usage: ${error.message}`);
+    }
+
+    if (mappings && mappings.length > 0) {
+      return { inUse: true, reason: 'Scheme is already mapped to one or more subjects' };
+    }
+
+    return { inUse: false };
+  }
+
   async createComponent(dto: CreateSchemeComponentDto): Promise<SchemeComponent> {
     const supabase = await this.getClient();
     const { data, error } = await supabase

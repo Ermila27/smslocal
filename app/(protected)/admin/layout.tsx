@@ -1,44 +1,22 @@
-'use client';
+import { ReactNode, Suspense } from 'react';
+import { requireAuth } from '@/modules/auth/server/require-auth';
+import { AuthRules } from '@/modules/auth/rules/auth.rules';
+import { AdminNav } from '@/shared/components/layout/admin-nav';
 
-import * as React from 'react';
-import { Sidebar } from '@/shared/components/layout/sidebar';
-import { Toaster } from 'sonner';
-import { cn } from '@/lib/utils';
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  const staff = await requireAuth();
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const [collapsed, setCollapsed] = React.useState(false);
+  // Enforce admin role
+  AuthRules.protectRoute(staff.role, ['admin']);
 
   return (
-    <>
-      <Toaster
-        position="bottom-right"
-        expand={false}
-        richColors
-        closeButton
-        toastOptions={{
-          style: {
-            fontFamily: 'inherit',
-          },
-        }}
-      />
-      <div className="flex h-screen overflow-hidden bg-background">
-        <Sidebar
-          collapsed={collapsed}
-          onToggle={() => setCollapsed(!collapsed)}
-          role="admin"
-        />
-
-        <main
-          className={cn(
-            "flex-1 overflow-y-auto transition-all duration-300 ease-in-out",
-            "bg-muted/30"
-          )}
-        >
-          <div className="container mx-auto p-6 max-w-7xl">
-            {children}
-          </div>
-        </main>
-      </div>
-    </>
+    <div className="min-h-screen flex flex-col bg-background">
+      <Suspense fallback={<div className="h-12 border-b bg-white" />}>
+        <AdminNav staff={staff} />
+      </Suspense>
+      <main className="flex-1">
+        {children}
+      </main>
+    </div>
   );
 }

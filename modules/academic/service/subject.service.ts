@@ -1,15 +1,17 @@
 // modules/academic/service/subject.service.ts
 import { ISubjectRepository } from '../repository/subject.repository.interface';
-import { ISubjectRepository as IGradeSubjectRepository } from '../repository/subject.repository.interface';
-import { subjectValidation, ETHIOPIAN_SUBJECTS, GRADE_SUBJECT_TEMPLATES, type SubjectKey, type GradeSubjectTemplateKey } from '../validation/subject.schema';
+import { subjectValidation } from '../validation/subject.schema';
 import type {
   Subject,
   SubjectWithStats,
-  GradeWithSubjects,
   CreateSubjectDto,
   UpdateSubjectDto,
   LinkGradeSubjectDto,
-  BatchLinkSubjectsDto,
+  GradeWithSubjects,
+  GradeCurriculumDetail,
+  GradeSubjectsPageData,
+  StreamType,
+  SubjectWithGrades,
 } from '../types/subject.types';
 
 export class SubjectService {
@@ -27,49 +29,6 @@ export class SubjectService {
     }
 
     return this.repository.createSubject(validated);
-  }
-
-  async createSubjectsFromTemplate(keys: SubjectKey[]): Promise<{
-    created: Subject[];
-    skipped: string[];
-    failed: { key: string; error: string }[];
-  }> {
-    const result = {
-      created: [] as Subject[],
-      skipped: [] as string[],
-      failed: [] as { key: string; error: string }[],
-    };
-
-    for (const key of keys) {
-      const template = ETHIOPIAN_SUBJECTS[key];
-      if (!template) {
-        result.failed.push({ key, error: 'Unknown subject template' });
-        continue;
-      }
-
-      try {
-        const existing = await this.repository.getSubjectByName(template.name);
-        if (existing) {
-          result.skipped.push(template.name);
-          continue;
-        }
-
-        const subject = await this.repository.createSubject({
-          name: template.name,
-          code: template.code,
-          category: template.category,
-          is_core: template.is_core,
-        });
-        result.created.push(subject);
-      } catch (error) {
-        result.failed.push({
-          key,
-          error: error instanceof Error ? error.message : 'Unknown error',
-        });
-      }
-    }
-
-    return result;
   }
 
   async getAllSubjects(): Promise<Subject[]> {
@@ -117,96 +76,95 @@ export class SubjectService {
   // ====================== Grade-Subject Linking ======================
 
   async linkGradeSubject(dto: LinkGradeSubjectDto): Promise<GradeWithSubjects> {
-    subjectValidation.linkGradeSubject.parse(dto);
+    const validated = subjectValidation.linkGradeSubject.parse(dto);
 
-    // Check if already linked
-    const existing = await this.repository.getGradeSubjectScheme(dto.grade_id, dto.subject_id);
-    if (existing) {
-      throw new Error('This subject is already linked to this grade');
-    }
-
-    await this.repository.linkGradeSubject(dto);
-
-    const result = await this.repository.getGradeWithSubjects(dto.grade_id);
-    if (!result) {
-      throw new Error('Failed to fetch updated grade');
-    }
-
-    return result;
-  }
-
-  async unlinkGradeSubject(gradeId: string, subjectId: string): Promise<GradeWithSubjects> {
-    subjectValidation.unlinkGradeSubject.parse({ grade_id: gradeId, subject_id: subjectId });
-
-    await this.repository.unlinkGradeSubject(gradeId, subjectId);
-
-    const result = await this.repository.getGradeWithSubjects(gradeId);
-    if (!result) {
-      throw new Error('Failed to fetch updated grade');
-    }
-
-    return result;
-  }
-
-  /**
-   * Batch link subjects to a grade using a template
-   */
-  async linkGradeSubjectsFromTemplate(
-    gradeId: string,
-    templateKey: GradeSubjectTemplateKey
-  ): Promise<{
-    grade: GradeWithSubjects;
-    created: number;
-    skipped: number;
-  }> {
-    const template = GRADE_SUBJECT_TEMPLATES[templateKey];
-    if (!template) {
-      throw new Error('Invalid template');
-    }
-
-    // First, ensure all subjects exist in the database
-    const subjectIds: string[] = [];
-    for (const key of template.subjects) {
-      const subjectTemplate = ETHIOPIAN_SUBJECTS[key as SubjectKey];
-      if (!subjectTemplate) continue;
-
-      let subject = await this.repository.getSubjectByName(subjectTemplate.name);
-      if (!subject) {
-        // Create the subject
-        subject = await this.repository.createSubject({
-          name: subjectTemplate.name,
-          code: subjectTemplate.code,
-          category: subjectTemplate.category,
-          is_core: subjectTemplate.is_core,
-        });
+    if (!validated.scheme_id) {
+      const defaultScheme = await this.repository.getDefaultScheme();
+      if (!defaultScheme) {
+        throw new Error('No assessment scheme available. Please create one first.');
       }
-      subjectIds.push(subject.id);
+      validated.scheme_id = defaultScheme.id;
     }
 
-    // Now link subjects to grade
-    const linkResult = await this.repository.batchLinkSubjects(gradeId, subjectIds);
+    await this.repository.linkGradeSubject(validated);
 
-    const grade = await this.repository.getGradeWithSubjects(gradeId);
-    if (!grade) {
-      throw new Error('Failed to fetch grade');
+    const result = await this.repository.getGradeWithSubjects(validated.grade_id, validated.academic_year_id);
+    if (!result) {
+      throw new Error('Failed to fetch updated grade');
     }
 
-    return {
-      grade,
-      created: linkResult.created,
-      skipped: linkResult.skipped,
-    };
+    return result;
   }
 
-  async getGradeWithSubjects(gradeId: string): Promise<GradeWithSubjects | null> {
-    return this.repository.getGradeWithSubjects(gradeId);
+  async unlinkGradeSubject(gradeId: string, subjectId: string, yearId: string): Promise<GradeWithSubjects> {
+    subjectValidation.unlinkGradeSubject.parse({ grade_id: gradeId, subject_id: subjectId, academic_year_id: yearId });
+
+    await this.repository.unlinkGradeSubject(gradeId, subjectId, yearId);
+
+    const result = await this.repository.getGradeWithSubjects(gradeId, yearId);
+    if (!result) {
+      throw new Error('Failed to fetch updated grade');
+    }
+
+    return result;
   }
 
-  async getAvailableSubjectsForGrade(gradeId: string): Promise<Subject[]> {
+  async updateGradeSubjectScheme(
+    gradeId: string,
+    subjectId: string,
+    newSchemeId: string,
+    yearId: string,
+    options?: { skipMarksCheck?: boolean }
+  ): Promise<{ updated: boolean; warnings?: string[] }> {
+    return this.repository.updateGradeSubjectScheme(gradeId, subjectId, newSchemeId, yearId, options);
+  }
+
+  async getGradeWithSubjects(gradeId: string, yearId: string): Promise<GradeWithSubjects | null> {
+    return this.repository.getGradeWithSubjects(gradeId, yearId);
+  }
+
+  async getAvailableSubjectsForGrade(gradeId: string, yearId: string): Promise<Subject[]> {
     const allActiveSubjects = await this.repository.getActiveSubjects();
-    const linkedSubjects = await this.repository.getSubjectsByGrade(gradeId);
+    const linkedSubjects = await this.repository.getSubjectsByGrade(gradeId, yearId);
     const linkedIds = new Set(linkedSubjects.map(s => s.id));
 
     return allActiveSubjects.filter(s => !linkedIds.has(s.id));
+  }
+
+  async getGradeSubjectsPageData(gradeId: string, yearId: string): Promise<GradeSubjectsPageData> {
+    const [grade, assigned, available, schemes] = await Promise.all([
+      this.repository.getGradeWithSubjects(gradeId, yearId), // Reusing to get grade metadata
+      this.repository.getGradeCurriculumDetails(gradeId, yearId),
+      this.repository.getAvailableSubjectsForGrade(gradeId, yearId),
+      this.repository.getDefaultScheme().then(d => d ? [d] : []), // Or fetch all schemes
+    ]);
+
+    if (!grade) {
+      throw new Error('Grade not found');
+    }
+
+    return {
+      grade: {
+        id: grade.id,
+        level_name: grade.level_name,
+        education_level: grade.education_level,
+      },
+      assigned,
+      available,
+      schemes: schemes as { id: string; name: string }[],
+    };
+  }
+
+  async getGradeCurriculumDetails(gradeId: string, yearId: string): Promise<GradeCurriculumDetail[]> {
+    return this.repository.getGradeCurriculumDetails(gradeId, yearId);
+  }
+
+  async updateGradeSubjectStreamType(
+    gradeId: string,
+    subjectId: string,
+    yearId: string,
+    streamType: any
+  ): Promise<void> {
+    return this.repository.updateGradeSubjectStreamType(gradeId, subjectId, yearId, streamType);
   }
 }

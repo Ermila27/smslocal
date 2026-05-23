@@ -29,6 +29,6 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
     "**/*.mts"
-  ],
+, "modules/grading/service/grading.result_computation.servicets"  ],
   "exclude": ["node_modules"]
 }

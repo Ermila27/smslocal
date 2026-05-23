@@ -1,159 +1,439 @@
 // modules/staff/service/staff.service.ts
-import { StaffRules } from '../rules/staff.rules';
-import { staffValidation } from '../validation/staff.schema';
-import type { CreateStaffDto, CreateStaffResponse, StaffRow } from '../types/staff.types';
-import type { IStaffRepository, PaginatedResult } from '../repository/staff.repository.interface';
+
 import { supabaseAdmin } from '@/infrastructure/supabase/admin';
-import { handleError, AppError, createError } from '@/core/errors';
+
+import { createError } from '@/core/errors';
+
+import { StaffRules } from '../rules/staff.rules';
+
+import { staffValidation } from '../validation/staff.schema';
+
+import { isValidStaffRole } from '../types';
+
+import type {
+  Staff,
+  StaffProfile,
+  StaffSummary,
+  StaffRole,
+  CreateStaffDto,
+  UpdateStaffDto,
+  CreateStaffResult,
+  StaffListQueryParams,
+  PaginatedResult,
+} from '../types';
+
+import type { IStaffRepository } from '../repository/staff.repository.interface';
 
 export class StaffService {
-  constructor(private repository: IStaffRepository) {}
+  constructor(
+    private readonly repository: IStaffRepository
+  ) {}
 
-  async createStaff(dto: CreateStaffDto): Promise<CreateStaffResponse> {
-    let authUserId: string | null = null;
+  /* -------------------------------------------------------------------------- */
+  /*                               CREATE STAFF                                 */
+  /* -------------------------------------------------------------------------- */
 
-    try {
-      const validated = staffValidation.createStaff.parse(dto);
+  async createStaff(
+    payload: CreateStaffDto
+  ): Promise<CreateStaffResult> {
+    const validated =
+      staffValidation.createStaff.parse(payload);
 
-      StaffRules.ensureEthiopianNaming(validated.first_name, validated.middle_name);
-      StaffRules.ensureValidRole(validated.role);
-      
-      if (validated.national_id) {
-        StaffRules.validateNationalId(validated.national_id);
-      }
+    StaffRules.ensureEthiopianNaming(
+      validated.first_name,
+      validated.middle_name
+    );
 
-      const username = await this.generateUniqueUsername(
+    StaffRules.ensureValidRole(
+      validated.role
+    );
+
+    if (validated.national_id) {
+      StaffRules.validateNationalId(
+        validated.national_id
+      );
+    }
+
+    const username =
+      await this.generateUniqueUsername(
         validated.first_name,
         validated.last_name
       );
 
-      const tempPassword = this.generateTemporaryPassword();
-      const email = `${username}@school.local`;
+    const temporaryPassword =
+      this.generateTemporaryPassword();
 
-      const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
-        email,
-        password: tempPassword,
+    const authEmail =
+      validated.email ??
+      `${username}@school.local`;
+
+    /* ---------------------------------------------------------------------- */
+    /*                           CREATE AUTH USER                             */
+    /* ---------------------------------------------------------------------- */
+
+    const {
+      data: authData,
+      error: authError,
+    } =
+      await supabaseAdmin.auth.admin.createUser({
+        email: authEmail,
+
+        password: temporaryPassword,
+
         email_confirm: true,
+
         user_metadata: {
           role: validated.role,
+
           must_change_password: true,
         },
       });
 
-      if (authError || !authData?.user) {
-        const errorMsg = authError?.message || 'Unknown auth error';
-        
-        if (errorMsg.toLowerCase().includes('already been registered') || 
-            errorMsg.toLowerCase().includes('already exists')) {
-          throw createError.conflict(
-            `A user with email ${email} already exists. Please contact support.`
-          );
-        }
-        
-        throw createError.internal(`Auth creation failed: ${errorMsg}`);
-      }
+    if (authError || !authData?.user) {
+      throw createError.internal(
+        authError?.message ??
+          'Failed to create auth user.'
+      );
+    }
 
-      authUserId = authData.user.id;
-
-      try {
-        const staffData = {
+    try {
+      const staff =
+        await this.repository.create({
           user_id: authData.user.id,
-          username: username,
-          first_name: validated.first_name.trim(),
-          middle_name: validated.middle_name.trim(),
-          last_name: validated.last_name.trim(),
+
+          username,
+
+          first_name:
+            validated.first_name.trim(),
+
+          middle_name:
+            validated.middle_name.trim(),
+
+          last_name:
+            validated.last_name.trim(),
+
           role: validated.role,
-          department: validated.department?.trim() || null,
-          national_id: validated.national_id?.trim() || null,
+
+          email:
+            validated.email?.trim() ?? null,
+
+          gender:
+            validated.gender?.trim() ?? null,
+
+          photo_url:
+            validated.photo_url?.trim() ??
+            null,
+
+          hire_date:
+            validated.hire_date ?? null,
+
+          department:
+            validated.department?.trim() ??
+            null,
+
+          national_id:
+            validated.national_id?.trim() ??
+            null,
+
           must_change_password: true,
+
           is_active: true,
-        };
+        });
 
-        const staff = await this.repository.create(staffData);
-
-        return {
-          success: true,
-          staff,
-          temporaryPassword: tempPassword,
-          username: username,
-          message: `Staff "${username}" created successfully. Provide the temporary password to the staff member.`,
-        };
-
-      } catch (dbError) {
-        await supabaseAdmin.auth.admin.deleteUser(authUserId);
-        throw dbError;
-      }
-
-    } catch (error: unknown) {
-      const errorResult = handleError(error);
       return {
-        success: false,
-        error: errorResult,
-        message: errorResult.message,
+        staff,
+
+        username,
+
+        temporaryPassword,
+
+        temporary_password:
+          temporaryPassword,
       };
+    } catch (dbError) {
+      await supabaseAdmin.auth.admin.deleteUser(
+        authData.user.id
+      );
+
+      throw dbError;
     }
   }
 
-  async getAllStaff(role?: 'admin' | 'registrar' | 'teacher'): Promise<StaffRow[]> {
+  /* -------------------------------------------------------------------------- */
+  /*                               STAFF PROFILE                                */
+  /* -------------------------------------------------------------------------- */
+
+  async getStaffProfile(
+    staffId: string
+  ): Promise<StaffProfile> {
+    const staff =
+      await this.repository.findById(staffId);
+
+    if (!staff) {
+      throw createError.notFound(
+        'Staff member not found.'
+      );
+    }
+
+    return this.toStaffProfile(staff);
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*                                STAFF LIST                                  */
+  /* -------------------------------------------------------------------------- */
+
+  async getStaffList(
+    params: StaffListQueryParams
+  ): Promise<
+    PaginatedResult<StaffSummary>
+  > {
+    const result =
+      await this.repository.getPaginated(
+        params
+      );
+
+    return {
+      ...result,
+      data: result.data.map((staff) =>
+        this.toStaffSummary(staff)
+      ),
+    };
+  }
+
+  async getPaginatedStaff(
+    params: StaffListQueryParams
+  ): Promise<
+    PaginatedResult<StaffSummary>
+  > {
+    return this.getStaffList(params);
+  }
+
+  async getAllStaff(
+    role?: StaffRole
+  ): Promise<Staff[]> {
     return this.repository.getAll(role);
   }
 
-  async getStaffById(id: string): Promise<StaffRow | null> {
-    return this.repository.findById(id);
+  async getStaffById(
+    staffId: string
+  ): Promise<Staff | null> {
+    return this.repository.findById(
+      staffId
+    );
   }
 
-  async updateStaff(id: string, data: Partial<StaffRow>): Promise<StaffRow> {
-    return this.repository.update(id, data);
+  /* -------------------------------------------------------------------------- */
+  /*                               UPDATE STAFF                                 */
+  /* -------------------------------------------------------------------------- */
+
+  async updateStaff(
+    staffId: string,
+
+    payload: UpdateStaffDto
+  ): Promise<Staff> {
+    const validated =
+      staffValidation.updateStaff.parse(
+        payload
+      );
+
+    const existing =
+      await this.repository.findById(
+        staffId
+      );
+
+    if (!existing) {
+      throw createError.notFound(
+        'Staff member not found.'
+      );
+    }
+
+    if (validated.role) {
+      StaffRules.ensureValidRole(
+        validated.role
+      );
+    }
+
+    if (validated.national_id) {
+      StaffRules.validateNationalId(
+        validated.national_id
+      );
+    }
+
+    return this.repository.update(
+      staffId,
+      validated
+    );
   }
 
-  async deactivateStaff(id: string): Promise<void> {
-    return this.repository.softDelete(id);
+  /* -------------------------------------------------------------------------- */
+  /*                             DEACTIVATE STAFF                               */
+  /* -------------------------------------------------------------------------- */
+
+  async deactivateStaff(
+    staffId: string
+  ): Promise<void> {
+    const existing =
+      await this.repository.findById(
+        staffId
+      );
+
+    if (!existing) {
+      throw createError.notFound(
+        'Staff member not found.'
+      );
+    }
+
+    if (!existing.is_active) {
+      throw createError.businessRule(
+        'Staff member is already inactive.'
+      );
+    }
+
+    if (existing.role === 'admin') {
+      const admins =
+        await this.repository.getStaffByRole(
+          'admin'
+        );
+
+      const activeAdmins = admins.filter(
+        (a) => a.is_active
+      );
+
+      if (
+        activeAdmins.length <= 1
+      ) {
+        throw createError.businessRule(
+          'Cannot deactivate the only active admin. Promote another staff member to admin first.'
+        );
+      }
+    }
+
+    await this.repository.softDelete(
+      staffId
+    );
   }
 
-  async getPaginated(options: {
-    page: number;
-    pageSize: number;
-    role?: 'admin' | 'registrar' | 'teacher';
-    search?: string;
-    includeInactive?: boolean;
-  }): Promise<PaginatedResult<StaffRow>> {
-    return this.repository.getPaginated(options);
+  async activateStaff(
+    staffId: string
+  ): Promise<Staff> {
+    return this.repository.setActive(
+      staffId,
+      true
+    );
   }
 
-  private async generateUniqueUsername(firstName: string, lastName: string): Promise<string> {
-    const base = `${firstName.toLowerCase()}.${lastName.toLowerCase()}`.replace(/[^a-z0-9.]/g, '');
+  /* -------------------------------------------------------------------------- */
+  /*                           USERNAME GENERATION                              */
+  /* -------------------------------------------------------------------------- */
+
+  private async generateUniqueUsername(
+    firstName: string,
+
+    lastName: string
+  ): Promise<string> {
+    const base =
+      `${firstName}.${lastName}`
+        .toLowerCase()
+        .replace(/[^a-z0-9.]/g, '');
 
     let username = base;
+
     let counter = 1;
 
-    while (await this.repository.isUsernameTaken(username)) {
+    while (
+      await this.repository.isUsernameTaken(
+        username
+      )
+    ) {
       username = `${base}${counter}`;
+
       counter++;
+
       if (counter > 100) {
-        throw createError.internal('Unable to generate unique username after 100 attempts');
+        throw createError.internal(
+          'Unable to generate unique username.'
+        );
       }
     }
 
     return username;
   }
 
+  /* -------------------------------------------------------------------------- */
+  /*                          TEMP PASSWORD GENERATION                          */
+  /* -------------------------------------------------------------------------- */
+
   private generateTemporaryPassword(): string {
-    const uppercase = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const lowercase = 'abcdefghijklmnopqrstuvwxyz';
-    const numbers = '0123456789';
-    const symbols = '!@#$%^&*';
-    const allChars = uppercase + lowercase + numbers + symbols;
+    const chars =
+      'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
 
     let password = '';
-    password += uppercase.charAt(Math.floor(Math.random() * uppercase.length));
-    password += lowercase.charAt(Math.floor(Math.random() * lowercase.length));
-    password += numbers.charAt(Math.floor(Math.random() * numbers.length));
-    password += symbols.charAt(Math.floor(Math.random() * symbols.length));
 
-    for (let i = 4; i < 14; i++) {
-      password += allChars.charAt(Math.floor(Math.random() * allChars.length));
+    for (let i = 0; i < 12; i++) {
+      password += chars.charAt(
+        Math.floor(
+          Math.random() * chars.length
+        )
+      );
     }
 
-    return password.split('').sort(() => Math.random() - 0.5).join('');
+    return password;
+  }
+
+  private toStaffSummary(
+    staff: Staff
+  ): StaffSummary {
+    return {
+      id: staff.id,
+      staff_id_string: staff.staff_id_string,
+      username: staff.username,
+      first_name: staff.first_name,
+      middle_name: staff.middle_name,
+      last_name: staff.last_name,
+      role: this.toStaffRole(staff.role),
+      department: staff.department,
+      is_active: staff.is_active ?? false,
+      created_at: staff.created_at,
+    };
+  }
+
+  private toStaffProfile(
+    staff: Staff
+  ): StaffProfile {
+    return {
+      id: staff.id,
+      staff_id_string: staff.staff_id_string,
+      username: staff.username,
+      first_name: staff.first_name,
+      middle_name: staff.middle_name,
+      last_name: staff.last_name,
+      full_name: [
+        staff.first_name,
+        staff.middle_name,
+        staff.last_name,
+      ]
+        .filter(Boolean)
+        .join(' '),
+      role: this.toStaffRole(staff.role),
+      email: staff.email,
+      gender: staff.gender,
+      photo_url: staff.photo_url,
+      hire_date: staff.hire_date,
+      department: staff.department,
+      national_id: staff.national_id,
+      must_change_password:
+        staff.must_change_password ?? false,
+      is_active: staff.is_active ?? false,
+      created_at: staff.created_at,
+      assignments: [],
+    };
+  }
+
+  private toStaffRole(
+    role: string
+  ): StaffRole {
+    return isValidStaffRole(role)
+      ? role
+      : 'teacher';
   }
 }
